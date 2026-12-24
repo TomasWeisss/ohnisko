@@ -328,6 +328,7 @@ fun MailRow(
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (mail.attachments) Icon(painterResource(R.drawable.ic_attachment), contentDescription = "Has attachment", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 Text(shortTime(mail.time), style = MaterialTheme.typography.labelMedium, color = if (mail.seen) colors.onSurfaceVariant else colors.primary)
             }
             Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

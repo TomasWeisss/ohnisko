@@ -7,7 +7,13 @@ data class Person(val name: String, val email: String) {
     val label get() = name.ifBlank { email }.ifBlank { "Unknown sender" }
 }
 
-data class Folder(val id: String, val name: String, val unread: Int, val system: String, val level: Int)
+data class Folder(val id: String, val name: String, val unread: Int, val count: Int, val system: String, val level: Int)
+
+/** [color] is Centrum's number for it, not a colour value. */
+data class Label(val id: String, val name: String, val color: Int)
+
+/** In bytes. */
+data class Storage(val used: Long, val max: Long)
 
 data class Mail(
     val id: String,
@@ -20,6 +26,10 @@ data class Mail(
     val seen: Boolean,
     val answered: Boolean,
     val attachments: Boolean,
+    /** The [Label.id]s. */
+    val labels: Set<String> = emptySet(),
+    /** The [Folder.id] it came from. */
+    val folder: String = "",
 ) {
     /** Moving gives a mail a new [id], but this stays. */
     val key get() = "$time|${from.email}|$subject"
@@ -30,6 +40,7 @@ data class Mail(
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("from", people(listOf(from))).put("to", people(to)).put("subject", subject).put("preview", preview)
         .put("recv-time", (time / 1000).toString()).put("seen", seen).put("answered", answered).put("has-attachments", attachments)
+        .put("labels", labels.joinToString(",")).put("folder-id", folder)
 }
 
 data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<String>)
@@ -54,9 +65,22 @@ fun mail(o: JSONObject) = Mail(
     seen = o.flag("seen"),
     answered = o.flag("answered"),
     attachments = o.flag("has-attachments"),
+    labels = o.text("labels").split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
+    folder = o.text("folder-id"),
 )
 
-fun folder(o: JSONObject) = Folder(o.text("id"), o.text("name"), o.text("unread").toIntOrNull() ?: 0, o.text("system").lowercase(), o.text("level").toIntOrNull() ?: 0)
+fun folder(o: JSONObject) = Folder(o.text("id"), o.text("name"), o.text("unread").toIntOrNull() ?: 0, o.text("count").toIntOrNull() ?: 0, o.text("system").lowercase(), o.text("level").toIntOrNull() ?: 0)
+
+fun label(o: JSONObject) = Label(o.text("id"), o.text("name"), o.text("color").toIntOrNull() ?: 0)
+
+/** Null if Centrum doesn't say how much there is. */
+fun storage(o: JSONObject): Storage? {
+    val quota = o.optJSONObject("settings")?.optJSONObject("quota") ?: return null
+    return Storage(quota.text("used-size").toLongOrNull() ?: return null, quota.text("max-size").toLongOrNull() ?: return null)
+}
+
+/** Counts in 1024s like Centrum's app. Android's own formatter counts in 1000s, so it would show other numbers. */
+fun fileSize(bytes: Long) = if (bytes >= 1 shl 30) "%.1f GB".format(bytes / (1 shl 30).toDouble()) else "%.1f MB".format(bytes / (1 shl 20).toDouble())
 
 fun mailBody(o: JSONObject) = MailBody(
     html = o.flag("has-html"),

@@ -34,10 +34,15 @@ class Api(private val settings: Settings) {
 
     suspend fun folders(): List<Folder> = JSONArray(call("GET", "folder")).objects().map(::folder)
 
-    /** Newest first, [PAGE] at a time. The first [page] is 0. */
-    suspend fun mails(folder: String, page: Int = 0, search: String = ""): List<Mail> {
+    suspend fun labels(): List<Label> = JSONArray(call("GET", "label")).objects().map(::label)
+
+    suspend fun storage(): Storage? = storage(JSONObject(call("GET", "settings")))
+
+    /** Newest first, [PAGE] at a time. The first [page] is 0. A [label] has mail from all folders, so then [folder] is null. */
+    suspend fun mails(folder: String?, page: Int = 0, search: String = "", label: String? = null): List<Mail> {
         val query = buildMap {
-            put("folder", folder)
+            if (folder != null) put("folder", folder)
+            if (label != null) put("label", label)
             put("i", "$page")
             put("pp", "$PAGE")
             if (search.isNotBlank()) {
@@ -68,13 +73,14 @@ class Api(private val settings: Settings) {
     private fun List<Folder>.id(system: String) = firstOrNull { it.system == system }?.id ?: throw IOException("Centrum has no $system folder")
 
     suspend fun markRead(ids: List<String>, read: Boolean) = patch(if (read) "markRead" else "markUnread", ids)
-    suspend fun move(ids: List<String>, folder: String) = patch("move", ids, folder)
+    suspend fun move(ids: List<String>, folder: String) = patch("move", ids, "folderId" to folder)
+    suspend fun setLabel(ids: List<String>, label: String, on: Boolean) = patch(if (on) "setLabel" else "removeLabel", ids, "labelId" to label)
 
-    private suspend fun patch(op: String, ids: List<String>, folder: String? = null) {
+    private suspend fun patch(op: String, ids: List<String>, target: Pair<String, String>? = null) {
         // Old spam can be hundreds of mails, and nobody knows how many Centrum takes at once.
         for (some in ids.chunked(PAGE)) {
             val body = JSONObject().put("op", op).put("query", JSONObject().put("ids", JSONArray(some)))
-            if (folder != null) body.put("folderId", folder)
+            if (target != null) body.put(target.first, target.second)
             // The real result is in the answer, not in the HTTP status.
             val status = JSONObject(call("PATCH", "emails", body)).optInt("status")
             if (status != 200) throw HttpError(status)

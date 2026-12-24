@@ -1,6 +1,7 @@
 package dev.centrumum
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -16,7 +17,11 @@ data class MailState(
     val signedIn: Boolean,
     val email: String,
     val folders: List<Folder> = emptyList(),
+    /** Null while [label] is shown. */
     val folder: Folder? = null,
+    val labels: List<Label> = emptyList(),
+    val label: Label? = null,
+    val storage: Storage? = null,
     val mails: List<Mail> = emptyList(),
     val more: Boolean = false,
     val loading: Boolean = false,
@@ -34,8 +39,13 @@ data class MailState(
     /** How many mails the check of older mail has loaded, or null when it isn't running. */
     val older: Int? = null,
 ) {
+    /** A label shows mail from all folders. */
+    fun folderOf(mail: Mail) = if (label == null) folder else folders.firstOrNull { it.id == mail.folder }
+
+    fun labelsOf(mail: Mail) = labels.filter { it.id in mail.labels }
+
     /** Whether [mail] is in the spam folder. Suspects and notifications can be opened while it is shown, but are in the inbox. */
-    fun isSpam(mail: Mail) = folder?.system == SPAM && mails.any { it.id == mail.id }
+    fun isSpam(mail: Mail) = mails.firstOrNull { it.id == mail.id }?.let(::folderOf)?.system == SPAM
 
     /** In the spam folder, or still in the inbox but caught by the filter. */
     fun isSuspect(mail: Mail) = isSpam(mail) || caught.any { it.mail.isSame(mail) }
@@ -55,6 +65,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private var listing: Job? = null
     private var reading: Job? = null
     private var older: Job? = null
+    private var extras: Job? = null
 
     init {
         if (settings.signedIn) start()
@@ -87,12 +98,18 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         listing?.cancel()
         reading?.cancel()
         older?.cancel()
+        extras?.cancel()
         settings.forget()
         _state.value = MailState(signedIn = false, email = "")
     }
 
     fun openFolder(folder: Folder) {
-        _state.update { it.copy(folder = folder, mails = emptyList(), more = false, search = "") }
+        _state.update { it.copy(folder = folder, label = null, mails = emptyList(), more = false, search = "") }
+        refresh()
+    }
+
+    fun openLabel(label: Label) {
+        _state.update { it.copy(folder = null, label = label, mails = emptyList(), more = false, search = "") }
         refresh()
     }
 
@@ -102,27 +119,43 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() {
+        loadExtras()
         listing?.cancel()
         listing = run {
             _state.update { it.copy(loading = true) }
             val folders = api.folders()
-            val old = _state.value.folder
-            val folder = folders.firstOrNull { it.id == old?.id } ?: folders.firstOrNull { it.system == INBOX } ?: folders.firstOrNull()
+            val (old, label) = _state.value.let { it.folder to it.label }
+            val folder = if (label != null) null else folders.firstOrNull { it.id == old?.id } ?: folders.firstOrNull { it.system == INBOX } ?: folders.firstOrNull()
             _state.update { it.copy(folders = folders, folder = folder) }
-            if (folder == null) return@run
-            val mails = api.mails(folder.id, search = _state.value.search)
+            if (folder == null && label == null) return@run
+            val mails = api.mails(folder?.id, search = _state.value.search, label = label?.id)
             _state.update { it.copy(mails = mails, more = mails.size >= Api.PAGE) }
+        }
+    }
+
+    /** Labels and storage. Mail works without them, so errors stay quiet. */
+    private fun loadExtras() {
+        extras?.cancel()
+        extras = viewModelScope.launch {
+            suspend fun quietly(work: suspend () -> Unit) = try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Centrumum", "Couldn't load labels or storage", e)
+            }
+            quietly { api.labels().let { labels -> _state.update { it.copy(labels = labels) } } }
+            quietly { api.storage().let { storage -> _state.update { it.copy(storage = storage) } } }
         }
     }
 
     fun loadMore() {
         val now = _state.value
-        val folder = now.folder ?: return
-        if (now.loading || !now.more) return
+        if (now.loading || !now.more || (now.folder == null && now.label == null)) return
         listing = run {
             _state.update { it.copy(loading = true) }
             // Rounded down: after deleting some, the last page is loaded again to not skip what moved up.
-            val page = api.mails(folder.id, now.mails.size / Api.PAGE, now.search)
+            val page = api.mails(now.folder?.id, now.mails.size / Api.PAGE, now.search, now.label?.id)
             // New mail shifts the pages, so some can come twice.
             _state.update { s -> s.copy(mails = (s.mails + page).distinctBy { it.id }, more = page.size >= Api.PAGE) }
         }
@@ -185,6 +218,13 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         api.markRead(mails.map { it.id }, read)
         mails.forEach { change(it.copy(seen = read)) }
         if (!read) close()
+    }
+
+    fun setLabel(mails: List<Mail>, label: Label, on: Boolean) = run {
+        api.setLabel(mails.map { it.id }, label.id, on)
+        mails.forEach { change(it.copy(labels = if (on) it.labels + label.id else it.labels - label.id)) }
+        // It no longer belongs in the list that is shown.
+        if (!on) _state.update { s -> if (s.label?.id == label.id) s.copy(mails = s.mails.filter { label.id in it.labels }) else s }
     }
 
     /** Moves to the trash. Nothing in the app deletes for good. */

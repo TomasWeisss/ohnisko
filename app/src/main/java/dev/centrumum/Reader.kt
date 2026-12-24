@@ -51,9 +51,10 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                     navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", vm::close) },
                     actions = {
                         SmallIcon(R.drawable.ic_mail, "Mark as unread") { vm.mark(listOf(mail), read = false) }
+                        LabelButton(listOf(mail), state, vm)
                         if (state.isSpam(mail)) TextButton(onClick = { vm.notSpam(listOf(mail), moved = true) }) { Text("Not spam") }
                         else SmallIcon(R.drawable.ic_bad, "Mark as spam") { vm.spam(listOf(mail)) }
-                        if (state.folder?.system != TRASH) SmallIcon(R.drawable.ic_delete, "Move to trash") { vm.delete(listOf(mail)) }
+                        if (state.folderOf(mail)?.system != TRASH) SmallIcon(R.drawable.ic_delete, "Move to trash") { vm.delete(listOf(mail)) }
                     },
                 )
             },
@@ -68,6 +69,9 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                         val to = (mail.to + state.body?.cc.orEmpty()).joinToString { it.label }
                         val time = DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
                         Text(if (to.isEmpty()) time else "To $to, $time", color = quiet, style = MaterialTheme.typography.bodySmall)
+                        state.labelsOf(mail).takeIf { it.isNotEmpty() }?.let { labels ->
+                            Text("Labels: " + labels.joinToString { it.name }, color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                        }
                         state.body?.attachments?.takeIf { it.isNotEmpty() }?.let {
                             Text("Attachments: " + it.joinToString(), color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                         }

@@ -122,13 +122,30 @@ class SpamFilterTest {
     }
 
     @Test fun readsCentrumsAnswers() {
-        val mail = mail(JSONObject("""{"id":"7","from":[{"name":"Jan","email":"Jan@Centrum.cz"}],"to":null,"subject":"Hi","recv-time":"1700000000","seen":"0","has-attachments":true}"""))
+        val mail = mail(JSONObject("""{"id":"7","from":[{"name":"Jan","email":"Jan@Centrum.cz"}],"to":null,"subject":"Hi","recv-time":"1700000000","seen":"0","has-attachments":true,"labels":"3,12","folder-id":"5"}"""))
+        assertEquals(setOf("3", "12"), mail.labels)
         assertEquals(Person("Jan", "jan@centrum.cz"), mail.from)
         assertEquals(1_700_000_000_000, mail.time)
         assertFalse(mail.seen)
         assertTrue(mail.attachments)
         assertEquals("", mail.preview)
         assertEquals(mail, mail(mail.toJson()))
+    }
+
+    @Test fun readsStorage() {
+        val storage = storage(JSONObject("""{"status":200,"settings":{"quota":{"used-size":"499227034","max-size":"15676630630"}}}"""))!!
+        assertEquals(listOf("%.1f MB".format(476.1), "%.1f GB".format(14.6)), listOf(fileSize(storage.used), fileSize(storage.max)))
+        assertEquals(null, storage(JSONObject("{}")))
+    }
+
+    /** A label mixes folders, so each mail has to be looked up in its own. */
+    @Test fun knowsTheFolderInsideALabel() {
+        val spam = Folder("9", "Spam", 0, 0, SPAM, 0)
+        val (bad, good) = listOf(mail("a@b.example", "Bad").copy(folder = "9"), mail("a@b.example", "Good").copy(folder = "1"))
+        val state = MailState(true, "me@b.example", folders = listOf(spam), label = Label("3", "Work", 0), mails = listOf(bad, good))
+        assertTrue(state.isSpam(bad))
+        assertFalse(state.isSpam(good))
+        assertTrue(state.copy(label = null, folder = spam).isSpam(good))
     }
 
     @Test fun mailCannotLoadAnythingUntilAsked() {

@@ -12,7 +12,7 @@ A small Material You mail app for Centrum.cz, with a spam filter that runs on th
 
 It uses the undocumented API of Centrum's own Android app, see `Api.kt`, so it can break at any time.
 
-Not there yet: writing mail, opening attachments, inline pictures, several accounts, faster notifications.
+Not there yet: writing mail, creating or renaming labels, opening attachments, inline pictures, several accounts, faster notifications.
 
 ## Build
 

@@ -71,6 +71,15 @@ class SpamFilterTest {
         assertEquals("modbit.co", baseDomain("a@peak.modbit.co"))
     }
 
+    @Test fun shippedListWorksForNewUsers() {
+        val spam = mail("new@peak.modbit.co", "Dobrý den")
+        assertTrue(SpamFilter(emptyList(), emptyList(), emptySet(), KnownSpam.shipped).judge(spam).spam)
+        assertFalse(SpamFilter(emptyList(), emptyList(), setOf(spam.from.email), KnownSpam.shipped).judge(spam).spam)
+        val known = KnownSpam(mapOf("a.example" to 4), setOf(setOf("free", "spins", "now")))
+        assertEquals(known.toString(), KnownSpam.read(known.toString()).toString())
+        assertTrue(SpamFilter(emptyList(), emptyList(), emptySet(), known).judge(mail("a@b.example", "Free spins 100 now!")).spam)
+    }
+
     @Test fun bringsTheSavedInboxUpToDate() {
         fun at(time: Long) = mail("a@b.example", "Mail $time").copy(time = time)
         val page = List(Api.PAGE) { at(1000L - it) }

@@ -38,7 +38,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         val page = api.mails(inbox.id)
         val lessons = settings.lessons() ?: fetchLessons(folders)
         val current = inboxNow(page, lessons.inbox)
-        val filter = SpamFilter(settings.marked, current, lessons.known + settings.trusted)
+        val filter = SpamFilter(settings.marked, current, lessons.known + settings.trusted, KnownSpam.shipped)
         val cleared = settings.cleared
         val suspects = current.filter { it.key !in cleared }.map { it to filter.judge(it) }.filter { it.second.spam }
         val before = settings.checked

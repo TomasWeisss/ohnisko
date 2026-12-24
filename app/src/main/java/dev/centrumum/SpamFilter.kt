@@ -6,13 +6,35 @@ import kotlin.math.ln
 
 data class Verdict(val spam: Boolean, val reason: String)
 
+/** Spam that is known without having learned anything: how many mails came from each domain, and [subjectKey]s. */
+class KnownSpam(val domains: Map<String, Int>, val subjects: Set<Set<String>>) {
+    /** One entry per line, so that changes are easy to check. */
+    override fun toString() = (domains.toSortedMap().map { (domain, mails) -> "domain $mails $domain" } +
+        subjects.map { "subject " + it.sorted().joinToString(" ") }.sorted()).joinToString("\n", postfix = "\n")
+
+    companion object {
+        val NONE = KnownSpam(emptyMap(), emptySet())
+
+        /** Comes with the app, made by tools/update-spam-list.sh. */
+        val shipped by lazy { read(KnownSpam::class.java.getResource("/spam.txt")!!.readText()) }
+
+        fun read(text: String): KnownSpam {
+            val lines = text.lines().map { it.split(' ') }
+            return KnownSpam(
+                lines.filter { it[0] == "domain" }.associate { it[2] to it[1].toInt() },
+                lines.filter { it[0] == "subject" }.map { it.drop(1).toSet() }.toSet(),
+            )
+        }
+    }
+}
+
 /**
  * Judges mail by its sender, subject and preview. It learns from [spam], which the user marked, and from the inbox.
  *
  * The inbox itself contains missed spam, so [other] is not clean. That only makes the filter more careful: what it wrongly
  * learns as good mail it will not call spam. [trusted] are people the user wrote to or senders marked as not spam.
  */
-class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>) {
+class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>, private val known: KnownSpam = KnownSpam.NONE) {
     private val trusted = trusted.map { it.lowercase() }.toSet()
     // Spam still in the inbox gives itself away by its tricks, so it teaches the filter without being marked first.
     private val spam = (spam + other.filter { trick(it) != null }).distinctBy { it.id }.filter { it.from.email !in this.trusted }
@@ -49,10 +71,10 @@ class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>) {
         trick(mail)?.let { return it }
         if (sender.isNotEmpty() && (spamSenders[sender] ?: 0) > (readSenders[sender] ?: 0)) return "This sender sent spam before"
         // A few opened mails don't clear a domain, because opening spam is easily done.
-        val bad = spamDomains[domain] ?: 0
+        val bad = (spamDomains[domain] ?: 0) + (known.domains[domain] ?: 0)
         if (bad >= MIN_DOMAIN && bad > 3 * (readDomains[domain] ?: 0) && domain !in trustedDomains && domain !in SHARED_DOMAINS) return "Spam often comes from $domain"
         val subject = subjectKey(mail.subject)
-        if (subject in spamSubjects && subject !in readSubjects) return "Same subject as earlier spam"
+        if ((subject in spamSubjects || subject in known.subjects) && subject !in readSubjects) return "Same subject as earlier spam"
         return null
     }
 
@@ -65,7 +87,7 @@ class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>) {
 
     private fun count(mails: List<Mail>) = mails.flatMap { words(it) }.groupingBy { it }.eachCount()
 
-    private companion object {
+    internal companion object {
         const val MIN_MAILS = 20
         const val MIN_DOMAIN = 3
         const val MIN_SUBJECT = 3

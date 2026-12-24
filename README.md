@@ -4,6 +4,7 @@ A small Material You mail app for Centrum.cz, with a spam filter that runs on th
 
 - New mail is checked about every 15 minutes, which is the most Android allows. It is filtered first, so spam doesn't notify.
 - The filter knows common tricks such as disguised letters, and learns from what you mark, the inbox and the people you wrote to. Nothing leaves the phone except requests to Centrum.
+- It comes with a list of common spam domains and subjects, `app/src/main/resources/spam.txt`, so it works before learning anything.
 - At first it only notes what it would do. *Move spam automatically* makes it use Centrum's own "Mark as spam".
 - Deleting always means moving to the trash.
 
@@ -18,3 +19,11 @@ Needs the Android SDK and the Java runtime of Android Studio.
 ```
 ./gradlew testDebugUnitTest installDebug
 ```
+
+Spammers change domains every few weeks, so before a release update the list from what you marked on a phone with a debug build:
+
+```
+tools/update-spam-list.sh
+```
+
+It leaves out subjects with your name and never saves whole mails. Still look at the diff before committing.

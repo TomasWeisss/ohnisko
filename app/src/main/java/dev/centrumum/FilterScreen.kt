@@ -1,10 +1,8 @@
 package dev.centrumum
 
 import android.text.format.DateUtils
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,7 +34,7 @@ import androidx.compose.ui.unit.dp
 fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
-    val suspects = state.caught.filter { !it.moved }
+    val (moved, suspects) = state.caught.partition { it.moved }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     PredictiveBack(onClose) { modifier ->
         Scaffold(modifier, topBar = {
@@ -49,7 +47,7 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
                         supportingContent = {
                             Text(
                                 if (state.moveSpam) "New spam goes to the spam folder without a notification."
-                                else "Trial: suspected spam stays in the inbox, with only a silent notification. Turn this on once the list below looks right.",
+                                else "Trial: suspected spam stays in the inbox, with only a silent notification. Turn this on once the suspects below look right.",
                             )
                         },
                         trailingContent = { Switch(state.moveSpam, onCheckedChange = null) },
@@ -60,24 +58,19 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
                         color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
-                item {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Recently caught", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                    }
-                    if (state.caught.isEmpty()) Text("Nothing yet", color = quiet, modifier = Modifier.padding(horizontal = 16.dp))
+                item(key = "suspects") {
+                    Heading("Suspected spam, still in the inbox (${suspects.size})")
+                    if (suspects.isEmpty()) Text("None", color = quiet, modifier = Modifier.padding(horizontal = 16.dp))
                     if (suspects.size > 1) FilledTonalButton(onClick = { marking = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Text("Mark all ${suspects.size} suspects as spam")
+                        Text("Mark all ${suspects.size} as spam")
                     }
                 }
-                items(state.caught, key = { it.mail.id }) { caught ->
-                    Column(Modifier.animateItem()) {
-                        MailRow(caught.mail, note = caught.reason) { vm.open(caught.mail) }
-                        Row(Modifier.padding(start = 60.dp)) {
-                            TextButton(onClick = { vm.notSpam(caught.mail, caught.moved) }) { Text("Not spam") }
-                            if (!caught.moved) TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text("Mark as spam") }
-                        }
-                    }
+                items(suspects, key = { it.mail.id }) { CaughtRow(it, vm, Modifier.animateItem()) }
+                item(key = "moved") {
+                    Heading("Moved to the spam folder (${moved.size})")
+                    if (moved.isEmpty()) Text("None", color = quiet, modifier = Modifier.padding(horizontal = 16.dp))
                 }
+                items(moved, key = { it.mail.id }) { CaughtRow(it, vm, Modifier.animateItem()) }
                 item {
                     TextButton(onClick = { signingOut = true }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 24.dp)) { Text("Sign out of ${state.email}") }
                     Text("Centrumum ${BuildConfig.VERSION_NAME}", color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
@@ -89,6 +82,21 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
     if (signingOut) Confirm("Sign out?", "This also deletes what the filter learned on this phone. Your mail stays on Centrum.", "Sign out", { signingOut = false }) {
         onClose()
         vm.signOut()
+    }
+}
+
+@Composable
+private fun Heading(text: String) = Text(
+    text, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall,
+    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp).semantics { heading() },
+)
+
+@Composable
+private fun CaughtRow(caught: Caught, vm: MailViewModel, modifier: Modifier) = Column(modifier) {
+    MailRow(caught.mail, note = caught.reason) { vm.open(caught.mail) }
+    Row(Modifier.padding(start = 60.dp)) {
+        TextButton(onClick = { vm.notSpam(caught.mail, caught.moved) }) { Text("Not spam") }
+        if (!caught.moved) TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text("Mark as spam") }
     }
 }
 

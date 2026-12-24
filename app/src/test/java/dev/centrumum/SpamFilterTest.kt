@@ -46,6 +46,46 @@ class SpamFilterTest {
 
     @Test fun seesThroughDisguisedLetters() = assertEquals(subjectKey("Bonus zdarma"), subjectKey("𝐁𝐨𝐧𝐮𝐬 zd\u00ADarma 123"))
 
+    @Test fun knowsTheTricksWithoutLearning() {
+        val filter = SpamFilter(emptyList(), emptyList(), emptySet())
+        fun spam(subject: String, name: String = "", preview: String = "") = filter.judge(mail("a@b.example", subject, preview, name)).spam
+        assertTrue(spam("Unɑvene nohy? Vyzkousejte gel"))
+        assertTrue(spam("Bolest krku? Nɑ vině je vɑ́š polštář"))
+        assertTrue(spam("Vánoční nabídka", name = "Games 0nline"))
+        assertTrue(spam("Váš VIP bonus - 375000 Kč+500 ZAT0CENI"))
+        assertTrue(spam("Zhubnout", preview = "brnvyevvoihtofvajdjdrmvkfibisyxeixeysijzciujabejqtcxalkvuxeftkfatxwyrhwmdltngchb"))
+        assertFalse(spam("Vaše objednávka č. AB0123 za 1 000 Kč", preview = "Žluťoučký kůň https://shop.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+        assertTrue(spam("Micɾosoft: Poslední připomenutí"))
+        assertTrue(spam("Obnovení předplatného", name = "Tým GσσgIᥱ One"))
+        assertTrue(spam("𝖯ř𝖾𝗋𝗎š𝖾𝗇í"))
+        assertTrue(spam("Účet končí", preview = "Potvrďte prosím!  5YBOYBYmjqn3QvXN2wQQtKGC0MojOeMlTxcTGFAO9uPyfGGkGh7csUDO9YmApYKRPbYu5p5c"))
+        assertFalse(spam("Nintendo Switch版 𝗦𝗔𝗟𝗘 µTorrent"))
+        assertFalse(spam("Привет от Ивана, Windows 10 a 100% sleva VANOCE200"))
+    }
+
+    @Test fun learnsDomainsAcrossSubdomainsEvenIfOneWasOpened() {
+        val inbox = List(5) { mail("noreply@peak$it.modbit.example", "Slevɑ $it", seen = it == 0) } + good
+        val filter = SpamFilter(emptyList(), inbox, emptySet())
+        assertTrue(filter.judge(mail("lukas@store.modbit.example", "Máte nepřečtené zprávy")).spam)
+        assertEquals("shop.co.uk", baseDomain("a@news.shop.co.uk"))
+        assertEquals("modbit.co", baseDomain("a@peak.modbit.co"))
+    }
+
+    @Test fun listsSuspectsAnewAndKeepsWhatWasMoved() {
+        fun at(time: Long) = mail("a@b.example", "Mail $time").copy(time = time)
+        val (old, back, stale, found) = List(4) { at(it.toLong()) }
+        val list = relist(
+            listOf(Caught(old, "", true, 0), Caught(back, "", true, 0), Caught(stale, "", false, 0)),
+            listOf(back.copy(id = "new"), found), listOf(Caught(found, "", false, 0)),
+        )
+        assertEquals(listOf(found, old), list.map { it.mail })
+
+        val page = List(Api.PAGE) { at(1000L - it) }
+        val older = at(5)
+        assertEquals(page + older, inboxNow(page, listOf(at(990), page[3], older)))
+        assertEquals(page.take(3), inboxNow(page.take(3), listOf(older)))
+    }
+
     @Test fun readsCentrumsAnswers() {
         val mail = mail(JSONObject("""{"id":"7","from":[{"name":"Jan","email":"Jan@Centrum.cz"}],"to":null,"subject":"Hi","recv-time":"1700000000","seen":"0","has-attachments":true}"""))
         assertEquals(Person("Jan", "jan@centrum.cz"), mail.from)

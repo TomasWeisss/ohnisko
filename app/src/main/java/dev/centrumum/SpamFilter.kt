@@ -7,19 +7,21 @@ import kotlin.math.ln
 data class Verdict(val spam: Boolean, val reason: String)
 
 /**
- * Judges mail by its sender, subject and preview. It learns from the spam folder and from the rest of the mailbox.
+ * Judges mail by its sender, subject and preview. It learns from [spam], which the user marked, and from the inbox.
  *
  * The inbox itself contains missed spam, so [other] is not clean. That only makes the filter more careful: what it wrongly
  * learns as good mail it will not call spam. [trusted] are people the user wrote to or senders marked as not spam.
  */
 class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>) {
     private val trusted = trusted.map { it.lowercase() }.toSet()
-    private val spam = spam.filter { it.from.email !in this.trusted }
-    private val read = other.filter { it.seen }
+    // Spam still in the inbox gives itself away by its tricks, so it teaches the filter without being marked first.
+    private val spam = (spam + other.filter { trick(it) != null }).distinctBy { it.id }.filter { it.from.email !in this.trusted }
+    private val read = other.filter { it.seen && trick(it) == null }
     private val spamSenders = this.spam.groupingBy { it.from.email }.eachCount()
     private val readSenders = read.groupingBy { it.from.email }.eachCount()
     private val spamDomains = this.spam.groupBy { it.from.domain }.mapValues { (_, mails) -> mails.size }
-    private val goodDomains = read.map { it.from.domain }.toSet() + this.trusted.map { it.substringAfterLast('@') }
+    private val readDomains = read.groupingBy { it.from.domain }.eachCount()
+    private val trustedDomains = this.trusted.map { baseDomain(it) }.toSet()
     private val spamSubjects = this.spam.map { subjectKey(it.subject) }.filter { it.size >= MIN_SUBJECT }.toSet()
     private val readSubjects = read.map { subjectKey(it.subject) }.toSet()
 
@@ -43,11 +45,14 @@ class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>) {
     /** Why [mail] is surely spam, or null. */
     private fun rule(mail: Mail): String? {
         val (sender, domain) = mail.from.email to mail.from.domain
-        if (mail.from.email in trusted) return null
-        if (sender.isNotEmpty() && (spamSenders[sender] ?: 0) > (readSenders[sender] ?: 0)) return "This sender is in your spam folder"
-        if ((spamDomains[domain] ?: 0) >= MIN_DOMAIN && domain !in goodDomains && domain !in SHARED_DOMAINS) return "Spam often comes from $domain"
+        if (sender in trusted) return null
+        trick(mail)?.let { return it }
+        if (sender.isNotEmpty() && (spamSenders[sender] ?: 0) > (readSenders[sender] ?: 0)) return "This sender sent spam before"
+        // A few opened mails don't clear a domain, because opening spam is easily done.
+        val bad = spamDomains[domain] ?: 0
+        if (bad >= MIN_DOMAIN && bad > 3 * (readDomains[domain] ?: 0) && domain !in trustedDomains && domain !in SHARED_DOMAINS) return "Spam often comes from $domain"
         val subject = subjectKey(mail.subject)
-        if (subject in spamSubjects && subject !in readSubjects) return "Same subject as mail in your spam folder"
+        if (subject in spamSubjects && subject !in readSubjects) return "Same subject as earlier spam"
         return null
     }
 
@@ -78,7 +83,33 @@ class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>) {
     }
 }
 
-private val Person.domain get() = email.substringAfterLast('@', "")
+private val Person.domain get() = baseDomain(email)
+
+/** "a@peak.modbit.co" and "b@store.modbit.co" are both modbit.co: spammers make up new subdomains all the time. */
+internal fun baseDomain(email: String): String {
+    val parts = email.substringAfterLast('@', "").split('.')
+    // ponytail: covers co.uk and the like, use the public suffix list if other endings cause trouble
+    val ending = if (parts.size > 2 && parts.last().length == 2 && parts[parts.size - 2] in setOf("co", "com", "net", "org", "gov", "ac", "edu")) 3 else 2
+    return parts.takeLast(ending).joinToString(".")
+}
+
+/** Tricks to get past spam filters, which real senders have no reason to use. They count without having learned anything. */
+internal fun trick(mail: Mail): String? {
+    val visible = Normalizer.normalize(mail.from.name + " " + mail.subject, Normalizer.Form.NFD).replace(MARKS, "")
+    val words = visible.split(Regex("[^\\p{L}\\p{N}]+"))
+    words.firstOrNull { PLAIN.containsMatchIn(it) && LOOKALIKE.containsMatchIn(it) }?.let { return "Disguised letters: $it" }
+    // CASiN0 or 0nline. Any other digit means it's more likely a code.
+    words.firstOrNull { w -> '0' in w && w.count { it.isLetter() } >= 4 && w.none { it in '1'..'9' } }?.let { return "Zero instead of an O: $it" }
+    if (GIBBERISH.containsMatchIn(mail.preview)) return "Contains random characters"
+    return null
+}
+
+private val PLAIN = Regex("[a-zA-Z]")
+
+/** Phonetic letters, other alphabets with similar letters, and mathematical letters. Not Japanese and the like, which real mail mixes with Latin. */
+private val LOOKALIKE = Regex("[\\u0250-\\u02AF\\u2C60-\\u2C7F\\x{1D400}-\\x{1D7FF}\\p{IsGreek}\\p{IsCyrillic}\\p{IsArmenian}\\p{IsCherokee}\\p{IsTai_Le}]")
+private val MARKS = Regex("\\p{M}|\\p{Cf}")
+private val GIBBERISH = Regex("(?<!\\S)[a-zA-Z0-9]{60,}")
 
 /** Sender names and subjects get a prefix: "bonus" says more in a subject than in the text. */
 internal fun words(mail: Mail): Set<String> = split(mail.from.name).map { "from:$it" }.toSet() +
@@ -88,5 +119,6 @@ internal fun words(mail: Mail): Set<String> = split(mail.from.name).map { "from:
 internal fun subjectKey(subject: String) = split(subject).toSet()
 
 /** Lowercase words without accents. NFKD also turns letters like 𝐁 back into B. */
-private fun split(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD).replace(Regex("\\p{M}|\\p{Cf}"), "").lowercase()
+private fun split(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD).replace(MARKS, "").lowercase()
+    .replace('\u0251', 'a').replace(Regex("(?<=\\p{L})0|0(?=\\p{L})"), "o")
     .split(Regex("[^\\p{L}]+")).filter { it.length in 3..30 }

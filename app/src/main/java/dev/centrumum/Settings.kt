@@ -14,6 +14,7 @@ class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val secrets = SecretStore(context)
     private val caughtFile = File(context.filesDir, "caught.json")
+    private val markedFile = File(context.filesDir, "marked.json")
     private val lessonsFile = File(context.filesDir, "lessons.json")
 
     val email get() = prefs.getString("email", "").orEmpty()
@@ -41,6 +42,7 @@ class Settings(context: Context) {
         prefs.edit { clear() }
         caughtFile.delete()
         lessonsFile.delete()
+        markedFile.delete()
     }
 
     /** Off at first: the filter then only notes what it would do. */
@@ -52,6 +54,11 @@ class Settings(context: Context) {
     var trusted: Set<String>
         get() = prefs.getStringSet("trusted", emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet("trusted", value) }
+
+    /** The [Mail.key]s of mails the user marked as not spam. Trusting the sender isn't enough if it's unknown or the user's own address. */
+    var cleared: Set<String>
+        get() = prefs.getStringSet("cleared", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("cleared", value) }
 
     /** The mails already checked, or null before the first check. */
     var checked: List<String>?
@@ -77,20 +84,32 @@ class Settings(context: Context) {
         })))
     }
 
-    /** What the filter learned from, or null if that is missing or older than a day. */
+    /** Spam the user marked, and spam the filter moved because of its tricks. Kept because it's gone from the inbox. */
+    @get:Synchronized
+    val marked: List<Mail> get() = read(markedFile)?.optJSONArray("marked").objects().map(::mail)
+
+    /** What the filter learned from the mailbox, or null if that is missing or older than a day. */
     @Synchronized
     fun lessons(): Lessons? = read(lessonsFile)?.takeIf { System.currentTimeMillis() - it.optLong("time") < 24 * 3_600_000L }?.let { o ->
-        Lessons(o.optJSONArray("spam").objects().map(::mail), o.optJSONArray("other").objects().map(::mail),
-            o.optJSONArray("known").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) }.toSet() })
+        Lessons(o.optJSONArray("inbox").objects().map(::mail), o.optJSONArray("known").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) }.toSet() })
     }
 
     @Synchronized
-    fun saveLessons(lessons: Lessons?) {
-        if (lessons == null) lessonsFile.delete() else write(
-            lessonsFile,
-            JSONObject().put("time", System.currentTimeMillis()).put("spam", JSONArray(lessons.spam.map { it.toJson() }))
-                .put("other", JSONArray(lessons.other.map { it.toJson() })).put("known", JSONArray(lessons.known.toList())),
-        )
+    fun saveLessons(lessons: Lessons) = write(
+        lessonsFile,
+        JSONObject().put("time", System.currentTimeMillis()).put("inbox", JSONArray(lessons.inbox.map { it.toJson() })).put("known", JSONArray(lessons.known.toList())),
+    )
+
+    /** The saved inbox is no longer right after moving mail, so the next check loads it again. */
+    @Synchronized
+    fun dropLessons() { lessonsFile.delete() }
+
+    /** Remembers what the user said about [mails]. */
+    @Synchronized
+    fun learn(mails: List<Mail>, spam: Boolean) {
+        val others = marked.filter { old -> mails.none(old::isSame) }
+        write(markedFile, JSONObject().put("marked", JSONArray((if (spam) mails + others else others).take(1000).map { it.toJson() })))
+        dropLessons()
     }
 
     private fun read(file: File) = runCatching { JSONObject(file.readText()) }.getOrNull()
@@ -103,4 +122,4 @@ class Settings(context: Context) {
 }
 
 /** [known] are the people the user wrote to. */
-class Lessons(val spam: List<Mail>, val other: List<Mail>, val known: Set<String>)
+class Lessons(val inbox: List<Mail>, val known: Set<String>)

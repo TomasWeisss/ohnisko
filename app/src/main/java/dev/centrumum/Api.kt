@@ -34,12 +34,12 @@ class Api(private val settings: Settings) {
 
     suspend fun folders(): List<Folder> = JSONArray(call("GET", "folder")).objects().map(::folder)
 
-    /** Newest first. [from] is how many to skip. */
-    suspend fun mails(folder: String, from: Int = 0, count: Int = 50, search: String = ""): List<Mail> {
+    /** Newest first, [PAGE] at a time. The first [page] is 0. */
+    suspend fun mails(folder: String, page: Int = 0, search: String = ""): List<Mail> {
         val query = buildMap {
             put("folder", folder)
-            put("i", "$from")
-            put("pp", "$count")
+            put("i", "$page")
+            put("pp", "$PAGE")
             if (search.isNotBlank()) {
                 put("fulltext", search)
                 put("fulltext_fields", "to,from,subject,body")
@@ -54,8 +54,31 @@ class Api(private val settings: Settings) {
         return mailBody(answer.optJSONObject("message") ?: throw IOException("Centrum sent no message"))
     }
 
-    suspend fun markSpam(ids: List<String>) = patch("markSpam", ids)
-    suspend fun unmarkSpam(ids: List<String>) = patch("unmarkSpam", ids)
+    /** Marking alone leaves the mail where it is, so it also has to be moved, just like Centrum's app does. */
+    suspend fun spam(ids: List<String>, folders: List<Folder>) {
+        patch("markSpam", ids)
+        move(ids, folders.id(SPAM))
+    }
+
+    suspend fun notSpam(mail: Mail, folders: List<Folder>) {
+        val ids = listOf(findSpam(mail, folders).id)
+        patch("markNoSpam", ids)
+        move(ids, folders.id(INBOX))
+    }
+
+    /** [mail] as it is in the spam folder now. */
+    suspend fun findSpam(mail: Mail, folders: List<Folder>): Mail {
+        // ponytail: looks through the newest 500, search on the server if the spam folder gets bigger
+        for (number in 0 until 10) {
+            val page = mails(folders.id(SPAM), number)
+            page.firstOrNull { it.id == mail.id || it.isSame(mail) }?.let { return it }
+            if (page.size < PAGE) break
+        }
+        throw IOException("This mail is no longer in the spam folder")
+    }
+
+    private fun List<Folder>.id(system: String) = firstOrNull { it.system == system }?.id ?: throw IOException("Centrum has no $system folder")
+
     suspend fun markRead(ids: List<String>, read: Boolean) = patch(if (read) "markRead" else "markUnread", ids)
     suspend fun move(ids: List<String>, folder: String) = patch("move", ids, folder)
 
@@ -114,11 +137,12 @@ class Api(private val settings: Settings) {
 
     private fun encode(text: String) = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
-    private companion object {
-        const val MAIL = "https://mailapi.centrum.cz"
-        const val MOBILE = "https://mobileapi.centrum.cz"
+    companion object {
+        const val PAGE = 50
+        private const val MAIL = "https://mailapi.centrum.cz"
+        private const val MOBILE = "https://mobileapi.centrum.cz"
 
         /** The same for every copy of Centrum's app. It identifies the app, not the user. */
-        const val APP_KEY = "ABUSbJn3EIXLfJFDcJob"
+        private const val APP_KEY = "ABUSbJn3EIXLfJFDcJob"
     }
 }

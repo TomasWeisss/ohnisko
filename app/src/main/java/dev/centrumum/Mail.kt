@@ -21,6 +21,11 @@ data class Mail(
     val answered: Boolean,
     val attachments: Boolean,
 ) {
+    /** Moving gives a mail a new [id], but this stays. */
+    val key get() = "$time|${from.email}|$subject"
+
+    fun isSame(other: Mail) = id == other.id || key == other.key
+
     /** The same shape as Centrum's, so [mail] reads both. */
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("from", people(listOf(from))).put("to", people(to)).put("subject", subject).put("preview", preview)
@@ -33,7 +38,10 @@ data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, v
 const val INBOX = "inbox"
 const val SENT = "sent"
 const val TRASH = "trash"
-val SPAM = setOf("bulk", "spam")
+const val SPAM = "spam"
+
+/** Newsletters that Centrum sorts out by itself. Not spam. */
+const val BULK = "bulk"
 
 fun mail(o: JSONObject) = Mail(
     // Centrum's app reads "id"; some answers may only have "msg-id".

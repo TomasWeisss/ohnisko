@@ -27,50 +27,62 @@ class Checker(private val context: Context, private val api: Api, private val se
     private val lock = Mutex()
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
+    /** Moves mail without a running check mixing old and new. */
+    suspend fun <T> exclusive(work: suspend () -> T): T = lock.withLock { work() }
+
     suspend fun check() = lock.withLock {
         if (!settings.signedIn) return@withLock
         val folders = api.folders()
         val inbox = folders.firstOrNull { it.system == INBOX } ?: error("Centrum sent no inbox")
-        val filter = filter(folders)
-        val before = settings.checked
         // ponytail: more than 50 new mails between two checks get no notification, page through if that ever happens
-        val new = api.mails(inbox.id).filter { !it.seen && it.id !in before.orEmpty() }
-        val (spam, fine) = new.map { it to filter.judge(it) }.partition { it.second.spam }
+        val page = api.mails(inbox.id)
+        val lessons = settings.lessons() ?: fetchLessons(folders)
+        val current = inboxNow(page, lessons.inbox)
+        val filter = SpamFilter(settings.marked, current, lessons.known + settings.trusted)
+        val cleared = settings.cleared
+        val suspects = current.filter { it.key !in cleared }.map { it to filter.judge(it) }.filter { it.second.spam }
+        val before = settings.checked
+        // Older mail moves up when others are removed, and moved mail gets a new id. An hour allows for slow delivery.
+        val since = settings.lastCheck - 3_600_000
+        val new = page.filter { !it.seen && it.id !in before.orEmpty() && it.time > since && it.key !in cleared }
+        val spam = suspects.map { it.first }.filter { it in new }
         // What was there before the app is only noted, never moved or announced.
         val move = settings.moveSpam && before != null
         // If this fails, nothing is saved and the next check tries again.
-        if (move && spam.isNotEmpty()) api.markSpam(spam.map { it.first.id })
+        if (move && spam.isNotEmpty()) {
+            api.spam(spam.map { it.id }, folders)
+            // Only sure spam, so that one mistake doesn't lead to the next.
+            settings.learn(spam.filter { trick(it) != null }, spam = true)
+        }
         val now = System.currentTimeMillis()
-        if (spam.isNotEmpty()) settings.updateCaught { old -> spam.map { (mail, verdict) -> Caught(mail, verdict.reason, move, now) } + old }
+        // Suspects are listed anew each time, because the filter may know better by now and mail may be gone.
+        settings.updateCaught { old -> relist(old, current, suspects.map { (mail, verdict) -> Caught(mail, verdict.reason, move && mail in spam, now) }) }
+        Log.i("Centrumum", "${current.size} in the inbox with ${suspects.size} spam, ${new.size} new with ${spam.size} spam")
         settings.checked = before.orEmpty() + new.map { it.id }
         settings.lastCheck = now
         if (before != null) {
-            fine.forEach { (mail, _) -> notify(mail, MAIL_CHANNEL) }
-            if (!move) spam.forEach { (mail, _) -> notify(mail, SUSPECT_CHANNEL) }
+            (new - spam.toSet()).forEach { notify(it, MAIL_CHANNEL) }
+            if (!move) spam.forEach { notify(it, SUSPECT_CHANNEL) }
         }
     }
 
-    /** The filter with fresh lessons, which are fetched at most once a day. */
-    private suspend fun filter(folders: List<Folder>): SpamFilter {
-        val lessons = settings.lessons() ?: run {
-            suspend fun fetch(folder: Folder?, pages: Int): List<Mail> {
-                val all = mutableListOf<Mail>()
-                repeat(pages) {
-                    val page = api.mails(folder?.id ?: return all, from = all.size)
-                    val fresh = page.filter { m -> all.none { it.id == m.id } }
-                    all += fresh
-                    if (page.size < 50 || fresh.isEmpty()) return all
-                }
-                return all
+    /** Done at most once a day. */
+    private suspend fun fetchLessons(folders: List<Folder>): Lessons {
+        suspend fun fetch(folder: Folder?, pages: Int): List<Mail> {
+            val all = mutableListOf<Mail>()
+            repeat(pages) { number ->
+                val page = api.mails(folder?.id ?: return all, number)
+                val fresh = page.filter { m -> all.none { it.id == m.id } }
+                all += fresh
+                if (page.size < Api.PAGE || fresh.isEmpty()) return all
             }
-            val spam = fetch(folders.firstOrNull { it.system in SPAM }, 6)
-            val sent = fetch(folders.firstOrNull { it.system == SENT }, 4)
-            val inbox = fetch(folders.firstOrNull { it.system == INBOX }, 6)
-            // Spam often pretends to come from the user's own address.
-            val known = sent.flatMap { it.to }.map { it.email }.toSet() - settings.email.lowercase() - ""
-            Lessons(spam, inbox, known).also(settings::saveLessons)
+            return all
         }
-        return SpamFilter(lessons.spam, lessons.other, lessons.known + settings.trusted)
+        val sent = fetch(folders.firstOrNull { it.system == SENT }, 4)
+        val inbox = fetch(folders.firstOrNull { it.system == INBOX }, 6)
+        // Spam often pretends to come from the user's own address.
+        val known = sent.flatMap { it.to }.map { it.email }.toSet() - settings.email.lowercase() - ""
+        return Lessons(inbox, known).also(settings::saveLessons)
     }
 
     private fun notify(mail: Mail, channel: String) {
@@ -113,6 +125,16 @@ class Checker(private val context: Context, private val api: Api, private val se
         private const val MAIL_CHANNEL = "mail"
         private const val SUSPECT_CHANNEL = "suspect"
     }
+}
+
+/** The [saved] inbox brought up to date with its first [page]. What should be on that page but isn't was moved or deleted. */
+internal fun inboxNow(page: List<Mail>, saved: List<Mail>): List<Mail> =
+    if (page.size < Api.PAGE) page else (page + saved.filter { it.time <= page.last().time }).distinctBy { it.id }
+
+/** Keeps what is in the spam folder and replaces the suspects. What is back in the [inbox] is no longer in the spam folder. */
+internal fun relist(old: List<Caught>, inbox: List<Mail>, found: List<Caught>): List<Caught> {
+    val here = inbox.map { it.key }.toSet()
+    return (old.filter { it.moved && it.mail.key !in here } + found).sortedByDescending { it.mail.time }
 }
 
 /** Android runs this about every 15 minutes, which is the most it allows, and less often while the phone sleeps. */

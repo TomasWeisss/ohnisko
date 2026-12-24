@@ -30,8 +30,8 @@ data class MailState(
     val moveSpam: Boolean = false,
     val lastCheck: Long = 0,
 ) {
-    /** Whether the open mail is in the spam folder. It can also come from the filter list while another folder is shown. */
-    val openIsSpam get() = caught.firstOrNull { it.mail.id == open?.id }?.moved ?: (folder?.system in SPAM)
+    /** Whether [mail] is in the spam folder. It can also come from the filter list while another folder is shown. */
+    fun isSpam(mail: Mail) = if (mails.any { it.id == mail.id }) folder?.system == SPAM else caught.any { it.moved && it.mail.id == mail.id }
 }
 
 class MailViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -95,7 +95,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(folders = folders, folder = folder) }
             if (folder == null) return@run
             val mails = api.mails(folder.id, search = _state.value.search)
-            _state.update { it.copy(mails = mails, more = mails.size >= 50) }
+            _state.update { it.copy(mails = mails, more = mails.size >= Api.PAGE) }
         }
     }
 
@@ -105,9 +105,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         if (now.loading || !now.more) return
         listing = run {
             _state.update { it.copy(loading = true) }
-            val page = api.mails(folder.id, from = now.mails.size, search = now.search)
+            // Rounded down: after deleting some, the last page is loaded again to not skip what moved up.
+            val page = api.mails(folder.id, now.mails.size / Api.PAGE, now.search)
             // New mail shifts the pages, so some can come twice.
-            _state.update { s -> s.copy(mails = (s.mails + page).distinctBy { it.id }, more = page.size >= 50) }
+            _state.update { s -> s.copy(mails = (s.mails + page).distinctBy { it.id }, more = page.size >= Api.PAGE) }
         }
     }
 
@@ -129,10 +130,11 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(open = mail, body = null, bodyError = null) }
         reading = viewModelScope.launch {
             try {
-                val body = api.body(mail.id)
+                val id = currentId(mail)
+                val body = api.body(id)
                 _state.update { it.copy(body = body) }
                 if (!mail.seen) {
-                    api.markRead(listOf(mail.id), true)
+                    api.markRead(listOf(id), true)
                     change(mail.copy(seen = true))
                 }
             } catch (e: CancellationException) {
@@ -144,13 +146,16 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The filter list has the ids from before the mails were moved. */
+    private suspend fun currentId(mail: Mail) = if (_state.value.isSpam(mail)) api.findSpam(mail, _state.value.folders).id else mail.id
+
     fun close() {
         reading?.cancel()
         _state.update { it.copy(open = null, body = null, bodyError = null) }
     }
 
     fun markUnread(mail: Mail) = run {
-        api.markRead(listOf(mail.id), false)
+        api.markRead(listOf(currentId(mail)), false)
         change(mail.copy(seen = false))
         close()
     }
@@ -158,31 +163,50 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Moves to the trash. Nothing in the app deletes for good. */
     fun delete(mail: Mail) = run {
         val trash = _state.value.folders.firstOrNull { it.system == TRASH } ?: error("There is no trash folder")
-        api.move(listOf(mail.id), trash.id)
+        checker.exclusive {
+            api.move(listOf(currentId(mail)), trash.id)
+            settings.updateCaught { list -> list.filter { !it.mail.isSame(mail) } }
+            settings.dropLessons()
+        }
         gone(listOf(mail), "Moved to trash")
     }
 
     fun spam(mails: List<Mail>) = run {
-        api.markSpam(mails.map { it.id })
-        val senders = mails.map { it.from.email }.toSet()
-        settings.trusted -= senders
-        settings.saveLessons(null)
-        val ids = mails.map { it.id }.toSet()
-        settings.updateCaught { list -> list.map { if (it.mail.id in ids) it.copy(moved = true) else it } }
+        checker.exclusive {
+            api.spam(mails.map { it.id }, _state.value.folders)
+            settings.trusted -= mails.map { it.from.email }.toSet()
+            settings.cleared -= mails.map { it.key }.toSet()
+            settings.learn(mails, spam = true)
+            settings.updateCaught { list ->
+                val now = System.currentTimeMillis()
+                val (known, others) = list.partition { c -> mails.any(c.mail::isSame) }
+                val moved = mails.map { m -> Caught(m, known.firstOrNull { it.mail.isSame(m) }?.reason ?: "You marked it", true, now) }
+                (moved + others).sortedByDescending { it.mail.time }
+            }
+        }
         gone(mails, if (mails.size == 1) "Marked as spam" else "Marked ${mails.size} as spam")
+        // Finds more of the same kind right away.
+        check()
     }
 
     /** Takes mail back out of the spam folder, or off the list of suspects, and trusts its sender from now on. */
     fun notSpam(mail: Mail, moved: Boolean) = run {
-        if (moved) api.unmarkSpam(listOf(mail.id))
         // Spam often pretends to come from the user, so their own address is never trusted.
-        if (mail.from.email.isNotEmpty() && mail.from.email != settings.email) settings.trusted += mail.from.email
-        settings.saveLessons(null)
-        settings.updateCaught { list -> list.filter { it.mail.id != mail.id } }
-        if (moved) gone(listOf(mail), "Moved to the inbox") else {
-            showFilter()
-            _state.update { it.copy(message = "Noted. ${mail.from.label} is trusted now") }
+        val trust = mail.from.email.isNotEmpty() && mail.from.email != settings.email
+        checker.exclusive {
+            if (moved) api.notSpam(mail, _state.value.folders)
+            if (trust) settings.trusted += mail.from.email
+            settings.cleared += mail.key
+            settings.learn(listOf(mail), spam = false)
+            settings.updateCaught { list -> list.filter { !it.mail.isSame(mail) } }
         }
+        if (moved) gone(listOf(mail), "Moved to the inbox") else {
+            checker.dismiss(mail)
+            showFilter()
+            _state.update { it.copy(message = if (trust) "Noted. ${mail.from.label} is trusted now" else "Noted") }
+        }
+        // The filter may think differently about similar mail now.
+        check()
     }
 
     fun setMoveSpam(on: Boolean) {

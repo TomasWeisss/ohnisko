@@ -257,7 +257,7 @@ private val Folder.icon
     get() = when (system) {
         INBOX -> R.drawable.ic_mail
         TRASH -> R.drawable.ic_delete
-        in SPAM -> R.drawable.ic_bad
+        SPAM -> R.drawable.ic_bad
         "drafts" -> R.drawable.ic_edit
         else -> R.drawable.ic_folder
     }

@@ -58,6 +58,15 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
                         color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
+                item {
+                    TextButton(onClick = vm::checkOlder, enabled = state.older == null, modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Text(if (state.older == null) "Check older mail" else "Checking older mail… ${state.older}")
+                    }
+                    Text(
+                        "Looks through the whole inbox once and lists suspects below. It moves nothing.",
+                        color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
                 item(key = "suspects") {
                     Heading("Suspected spam, still in the inbox (${suspects.size})")
                     if (suspects.isEmpty()) Text("None", color = quiet, modifier = Modifier.padding(horizontal = 16.dp))

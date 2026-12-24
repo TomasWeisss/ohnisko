@@ -78,7 +78,7 @@ class Settings(context: Context) {
 
     @Synchronized
     fun updateCaught(change: (List<Caught>) -> List<Caught>) {
-        val list = change(caught).distinctBy { it.mail.id }.take(300)
+        val list = change(caught).distinctBy { it.mail.id }.take(2000)
         write(caughtFile, JSONObject().put("caught", JSONArray(list.map {
             JSONObject().put("mail", it.mail.toJson()).put("reason", it.reason)
         })))
@@ -104,11 +104,11 @@ class Settings(context: Context) {
     @Synchronized
     fun dropLessons() { lessonsFile.delete() }
 
-    /** Remembers what the user said about [mails]. */
+    /** Remembers what the user said about [mails]. Old spam must not push out recent spam. */
     @Synchronized
     fun learn(mails: List<Mail>, spam: Boolean) {
         val others = marked.filter { old -> mails.none(old::isSame) }
-        write(markedFile, JSONObject().put("marked", JSONArray((if (spam) mails + others else others).take(1000).map { it.toJson() })))
+        write(markedFile, JSONObject().put("marked", JSONArray((if (spam) mails + others else others).sortedByDescending { it.time }.take(1000).map { it.toJson() })))
         dropLessons()
     }
 

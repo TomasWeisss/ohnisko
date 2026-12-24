@@ -71,11 +71,14 @@ class Api(private val settings: Settings) {
     suspend fun move(ids: List<String>, folder: String) = patch("move", ids, folder)
 
     private suspend fun patch(op: String, ids: List<String>, folder: String? = null) {
-        val body = JSONObject().put("op", op).put("query", JSONObject().put("ids", JSONArray(ids)))
-        if (folder != null) body.put("folderId", folder)
-        // The real result is in the answer, not in the HTTP status.
-        val status = JSONObject(call("PATCH", "emails", body)).optInt("status")
-        if (status != 200) throw HttpError(status)
+        // Old spam can be hundreds of mails, and nobody knows how many Centrum takes at once.
+        for (some in ids.chunked(PAGE)) {
+            val body = JSONObject().put("op", op).put("query", JSONObject().put("ids", JSONArray(some)))
+            if (folder != null) body.put("folderId", folder)
+            // The real result is in the answer, not in the HTTP status.
+            val status = JSONObject(call("PATCH", "emails", body)).optInt("status")
+            if (status != 200) throw HttpError(status)
+        }
     }
 
     private suspend fun call(method: String, path: String, body: JSONObject? = null): String = withContext(Dispatchers.IO) {

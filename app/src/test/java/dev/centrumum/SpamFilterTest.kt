@@ -88,6 +88,13 @@ class SpamFilterTest {
         assertEquals(page.take(3), inboxNow(page.take(3), listOf(older)))
     }
 
+    @Test fun keepsOlderSuspectsUntilCleared() {
+        fun at(time: Long) = Caught(mail("a$time@b.example", "Mail $time").copy(time = time), "")
+        val (recent, old, cleared, trusted) = listOf(at(100), at(1), at(2), at(3))
+        assertEquals(listOf(old), olderSuspects(listOf(recent, old, cleared, trusted), 50, setOf(cleared.mail.key), setOf(trusted.mail.from.email)))
+        assertEquals(emptyList<Caught>(), olderSuspects(listOf(old), 0, emptySet(), emptySet()))
+    }
+
     @Test fun readsCentrumsAnswers() {
         val mail = mail(JSONObject("""{"id":"7","from":[{"name":"Jan","email":"Jan@Centrum.cz"}],"to":null,"subject":"Hi","recv-time":"1700000000","seen":"0","has-attachments":true}"""))
         assertEquals(Person("Jan", "jan@centrum.cz"), mail.from)

@@ -55,7 +55,12 @@ class Checker(private val context: Context, private val api: Api, private val se
             settings.learn(spam.filter { trick(it) != null }, spam = true)
         }
         // Suspects are listed anew each time, because the filter may know better by now and mail may be gone.
-        settings.updateCaught { suspects.filter { !move || it.first !in spam }.map { (mail, verdict) -> Caught(mail, verdict.reason) } }
+        // Those that checkOlder found lie further back than this check looks, so they stay.
+        val reach = if (lessons.inbox.size < LESSON_PAGES * Api.PAGE) 0 else current.minOf { it.time }
+        settings.updateCaught { old ->
+            suspects.filter { !move || it.first !in spam }.map { (mail, verdict) -> Caught(mail, verdict.reason) } +
+                olderSuspects(old, reach, cleared, settings.trusted)
+        }
         Log.i("Centrumum", "${current.size} in the inbox with ${suspects.size} spam, ${new.size} new with ${spam.size} spam")
         settings.checked = before.orEmpty() + new.map { it.id }
         settings.lastCheck = System.currentTimeMillis()
@@ -65,20 +70,38 @@ class Checker(private val context: Context, private val api: Api, private val se
         }
     }
 
+    /** Looks through the whole inbox once and lists the suspects. Moves nothing. Returns how many mails there were and how many are suspects. */
+    suspend fun checkOlder(progress: (Int) -> Unit): Pair<Int, Int> {
+        // Not locked while loading, which can take minutes, so that mail can still be marked and moved.
+        val folders = api.folders()
+        val inbox = fetch(folders.firstOrNull { it.system == INBOX } ?: error("Centrum sent no inbox"), Int.MAX_VALUE, progress)
+        return lock.withLock {
+            val lessons = settings.lessons() ?: fetchLessons(folders)
+            val marked = settings.marked
+            val skip = settings.cleared + marked.map { it.key }
+            val filter = SpamFilter(marked, inbox, lessons.known + settings.trusted, KnownSpam.shipped)
+            val suspects = inbox.filter { it.key !in skip }.map { it to filter.judge(it) }.filter { it.second.spam }.map { (mail, verdict) -> Caught(mail, verdict.reason) }
+            settings.updateCaught { suspects }
+            inbox.size to suspects.size
+        }
+    }
+
+    private suspend fun fetch(folder: Folder?, pages: Int, progress: (Int) -> Unit = {}): List<Mail> {
+        val all = linkedMapOf<String, Mail>()
+        for (number in 0 until pages) {
+            val page = api.mails(folder?.id ?: break, number)
+            val before = all.size
+            page.forEach { all.putIfAbsent(it.id, it) }
+            progress(all.size)
+            if (page.size < Api.PAGE || all.size == before) break
+        }
+        return all.values.toList()
+    }
+
     /** Done at most once a day. */
     private suspend fun fetchLessons(folders: List<Folder>): Lessons {
-        suspend fun fetch(folder: Folder?, pages: Int): List<Mail> {
-            val all = mutableListOf<Mail>()
-            repeat(pages) { number ->
-                val page = api.mails(folder?.id ?: return all, number)
-                val fresh = page.filter { m -> all.none { it.id == m.id } }
-                all += fresh
-                if (page.size < Api.PAGE || fresh.isEmpty()) return all
-            }
-            return all
-        }
         val sent = fetch(folders.firstOrNull { it.system == SENT }, 4)
-        val inbox = fetch(folders.firstOrNull { it.system == INBOX }, 6)
+        val inbox = fetch(folders.firstOrNull { it.system == INBOX }, LESSON_PAGES)
         // Spam often pretends to come from the user's own address.
         val known = sent.flatMap { it.to }.map { it.email }.toSet() - settings.email.lowercase() - ""
         return Lessons(inbox, known).also(settings::saveLessons)
@@ -121,6 +144,7 @@ class Checker(private val context: Context, private val api: Api, private val se
 
     companion object {
         const val OPEN_MAIL = "mail"
+        private const val LESSON_PAGES = 6
         private const val MAIL_CHANNEL = "mail"
         private const val SUSPECT_CHANNEL = "suspect"
     }
@@ -129,6 +153,10 @@ class Checker(private val context: Context, private val api: Api, private val se
 /** The [saved] inbox brought up to date with its first [page]. What should be on that page but isn't was moved or deleted. */
 internal fun inboxNow(page: List<Mail>, saved: List<Mail>): List<Mail> =
     if (page.size < Api.PAGE) page else (page + saved.filter { it.time <= page.last().time }).distinctBy { it.id }
+
+/** The [old] suspects from before [reach] that the user hasn't cleared since. */
+internal fun olderSuspects(old: List<Caught>, reach: Long, cleared: Set<String>, trusted: Set<String>) =
+    old.filter { it.mail.time < reach && it.mail.key !in cleared && it.mail.from.email !in trusted }
 
 /** Android runs this about every 15 minutes, which is the most it allows, and less often while the phone sleeps. */
 class CheckService : JobService() {

@@ -29,6 +29,8 @@ data class MailState(
     val caught: List<Caught> = emptyList(),
     val moveSpam: Boolean = false,
     val lastCheck: Long = 0,
+    /** How many mails the check of older mail has loaded, or null when it isn't running. */
+    val older: Int? = null,
 ) {
     /** Whether [mail] is in the spam folder. Suspects and notifications can be opened while it is shown, but are in the inbox. */
     fun isSpam(mail: Mail) = folder?.system == SPAM && mails.any { it.id == mail.id }
@@ -42,6 +44,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     val state = _state.asStateFlow()
     private var listing: Job? = null
     private var reading: Job? = null
+    private var older: Job? = null
 
     init {
         if (settings.signedIn) start()
@@ -71,6 +74,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         CheckService.cancel(app)
         listing?.cancel()
         reading?.cancel()
+        older?.cancel()
         settings.forget()
         _state.value = MailState(signedIn = false, email = "")
     }
@@ -120,6 +124,21 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             showFilter()
         }
         if (settings.moveSpam && _state.value.folder?.system == INBOX && _state.value.search.isEmpty()) refresh()
+    }
+
+    /** Looks for spam in the whole inbox, not only in its newest part. */
+    fun checkOlder() {
+        if (older?.isActive == true) return
+        older = run {
+            _state.update { it.copy(older = 0) }
+            try {
+                val (all, spam) = checker.checkOlder { count -> _state.update { it.copy(older = count) } }
+                _state.update { it.copy(message = "Checked $all mails, $spam look like spam") }
+            } finally {
+                _state.update { it.copy(older = null) }
+                showFilter()
+            }
+        }
     }
 
     private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck) }

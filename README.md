@@ -6,6 +6,7 @@ A small Material You mail app for Centrum.cz, with a spam filter that runs on th
 - The filter knows common tricks such as disguised letters, and learns from what you mark, the inbox and the people you wrote to. Nothing leaves the phone except requests to Centrum.
 - It comes with a list of common spam domains and subjects, `app/src/main/resources/spam.txt`, so it works before learning anything.
 - At first it only notes what it would do. *Move spam automatically* makes it use Centrum's own "Mark as spam".
+- Normal checks cover the newest 300 mails. *Check older mail* looks through the whole inbox once and only lists what it finds.
 - Deleting always means moving to the trash.
 
 It uses the undocumented API of Centrum's own Android app, see `Api.kt`, so it can break at any time.

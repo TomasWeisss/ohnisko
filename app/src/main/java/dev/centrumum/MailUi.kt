@@ -9,6 +9,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +64,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -277,6 +280,7 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
                     items(state.mails, key = { it.id }) { mail ->
                         MailRow(
                             mail, toMe = state.folderOf(mail)?.system != SENT, Modifier.animateItem(), labels = state.labelsOf(mail),
+                            logos = if (state.showsLogo(mail)) vm.logos else null,
                             selected = if (chosen.isEmpty()) null else mail.id in selected, onLongClick = { toggle(mail) },
                         ) { if (chosen.isEmpty()) vm.open(mail) else toggle(mail) }
                     }
@@ -365,11 +369,13 @@ private val Folder.icon
 /** [selected] is null while nothing is being selected. */
 @Composable
 fun MailRow(
-    mail: Mail, toMe: Boolean = true, modifier: Modifier = Modifier, note: String? = null, labels: List<Label> = emptyList(),
+    mail: Mail, toMe: Boolean = true, modifier: Modifier = Modifier, note: String? = null, labels: List<Label> = emptyList(), logos: Logos? = null,
     selected: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val person = if (toMe) mail.from else mail.to.firstOrNull() ?: mail.from
+    val domain = if (logos == null) null else logoDomain(person.email)
+    val logo by produceState<Logo?>(null, logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
     val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
     Row(
         modifier.fillMaxWidth().background(if (selected == true) colors.secondaryContainer else Color.Transparent)
@@ -381,11 +387,14 @@ fun MailRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (selected == true) colors.primary else if (mail.seen) colors.surfaceContainerHighest else colors.primaryContainer),
+            Modifier.size(40.dp).clip(CircleShape).background(if (selected == true) colors.primary else if (logo != null) Color.White else if (mail.seen) colors.surfaceContainerHighest else colors.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             if (selected == true) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
-            else Text(
+            // 28 dp is the largest square that fits the circle. White behind it, because many icons are made for that.
+            else logo?.let {
+                Image(it.image, contentDescription = null, contentScale = if (it.fills) ContentScale.Crop else ContentScale.Fit, modifier = Modifier.size(if (it.fills) 40.dp else 28.dp))
+            } ?: Text(
                 person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
                 color = if (mail.seen) colors.onSurfaceVariant else colors.onPrimaryContainer, style = MaterialTheme.typography.titleMedium,
             )

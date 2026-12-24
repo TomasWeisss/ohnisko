@@ -34,6 +34,7 @@ data class MailState(
     val caught: List<Caught> = emptyList(),
     val moveSpam: Boolean = false,
     val allPictures: Boolean = false,
+    val logos: Boolean = false,
     val pictureSenders: Set<String> = emptySet(),
     val lastCheck: Long = 0,
     /** How many mails the check of older mail has loaded, or null when it isn't running. */
@@ -52,6 +53,9 @@ data class MailState(
 
     fun showsPictures(mail: Mail) = !isSuspect(mail) && (allPictures || mail.from.email in pictureSenders)
 
+    /** A logo would make spam look real. */
+    fun showsLogo(mail: Mail) = logos && !isSuspect(mail)
+
     /** Spam often pretends to come from the user, so their own address is never remembered. */
     fun canRemember(mail: Mail) = !isSuspect(mail) && mail.from.email !in setOf("", email)
 }
@@ -60,6 +64,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private val settings = (app as App).settings
     private val api = (app as App).api
     private val checker = (app as App).checker
+    val logos = (app as App).logos
     private val _state = MutableStateFlow(MailState(settings.signedIn, settings.email))
     val state = _state.asStateFlow()
     private var listing: Job? = null
@@ -100,6 +105,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         older?.cancel()
         extras?.cancel()
         settings.forget()
+        logos.clear()
         _state.value = MailState(signedIn = false, email = "")
     }
 
@@ -186,7 +192,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, pictureSenders = settings.pictureSenders) }
+    private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, logos = settings.logos, pictureSenders = settings.pictureSenders) }
 
     fun open(mail: Mail) {
         checker.dismiss(mail)
@@ -279,6 +285,12 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun setAllPictures(on: Boolean) {
         settings.allPictures = on
+        showFilter()
+    }
+
+    fun setLogos(on: Boolean) {
+        settings.logos = on
+        if (!on) logos.clear()
         showFilter()
     }
 

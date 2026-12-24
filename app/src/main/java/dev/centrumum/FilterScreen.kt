@@ -88,6 +88,12 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
                         trailingContent = { Switch(state.allPictures, onCheckedChange = null) },
                         modifier = Modifier.toggleable(state.allPictures, role = Role.Switch, onValueChange = vm::setAllPictures),
                     )
+                    ListItem(
+                        headlineContent = { Text("Show sender logos") },
+                        supportingContent = { Text("Website icons from DuckDuckGo, which then sees the domains that write to you, but no addresses or mail. Never for suspected spam.") },
+                        trailingContent = { Switch(state.logos, onCheckedChange = null) },
+                        modifier = Modifier.toggleable(state.logos, role = Role.Switch, onValueChange = vm::setLogos),
+                    )
                 }
                 item {
                     TextButton(onClick = { signingOut = true }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 24.dp)) { Text("Sign out of ${state.email}") }

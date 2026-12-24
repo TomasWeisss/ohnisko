@@ -30,13 +30,20 @@ class PicturesTest {
         assertFalse(on.copy(caught = listOf(Caught(friend, "test"))).showsLogo(friend))
     }
 
-    @Test fun cropsOnlyLogosThatStayWhole() {
-        fun fills(visible: (Int, Int) -> Boolean) = fillsCircle(IntArray(32 * 32) { if (visible(it % 32, it / 32)) 0xFF shl 24 else 0 }, 32)
-        assertTrue(fills { _, _ -> true })
-        // A square with cut corners.
-        assertTrue(fills { x, y -> minOf(x, 31 - x) + minOf(y, 31 - y) > 5 })
-        assertTrue(fills { x, y -> (x - 15.5) * (x - 15.5) + (y - 15.5) * (y - 15.5) <= 256 })
-        assertFalse(fills { x, y -> kotlin.math.abs(x - y) < 5 || kotlin.math.abs(x + y - 31) < 5 })
+    @Test fun fitsLogosWhole() {
+        val (clear, black, red, white) = listOf(0, 0xFF000000.toInt(), 0xFFFF0000.toInt(), -1)
+        fun fit(color: (Int, Int) -> Int) = fit(IntArray(32 * 32) { color(it % 32, it / 32) }, 32)
+        fun cross(x: Int, y: Int) = kotlin.math.abs(x - y) < 3 || kotlin.math.abs(x + y - 31) < 3
+        // A circle fills, and so does a small logo on its own background.
+        assertEquals(Fit(1f, white), fit { x, y -> if ((x - 15.5) * (x - 15.5) + (y - 15.5) * (y - 15.5) <= 256) red else clear })
+        assertEquals(Fit(1f, black), fit { x, y -> if (x in 12..19 && y in 12..19) red else black })
+        // One that reaches the corners shrinks, on its own background or on white.
+        val onBlack = fit { x, y -> if (cross(x, y)) red else black }
+        assertEquals(black, onBlack.background)
+        assertTrue(onBlack.scale in 0.5f..0.7f)
+        val loose = fit { x, y -> if (cross(x, y)) red else clear }
+        assertEquals(white, loose.background)
+        assertTrue(loose.scale in 0.5f..0.7f)
     }
 
     @Test fun logoDomainsAreSafe() {

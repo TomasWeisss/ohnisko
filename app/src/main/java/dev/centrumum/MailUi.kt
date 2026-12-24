@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -387,13 +388,12 @@ fun MailRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (selected == true) colors.primary else if (logo != null) Color.White else if (mail.seen) colors.surfaceContainerHighest else colors.primaryContainer),
+            Modifier.size(40.dp).clip(CircleShape).background(if (selected == true) colors.primary else logo?.background ?: if (mail.seen) colors.surfaceContainerHighest else colors.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             if (selected == true) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
-            // 28 dp is the largest square that fits the circle. White behind it, because many icons are made for that.
             else logo?.let {
-                Image(it.image, contentDescription = null, contentScale = if (it.fills) ContentScale.Crop else ContentScale.Fit, modifier = Modifier.size(if (it.fills) 40.dp else 28.dp))
+                Image(it.image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.requiredSize(40.dp * it.width, 40.dp * it.height))
             } ?: Text(
                 person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
                 color = if (mail.seen) colors.onSurfaceVariant else colors.onPrimaryContainer, style = MaterialTheme.typography.titleMedium,

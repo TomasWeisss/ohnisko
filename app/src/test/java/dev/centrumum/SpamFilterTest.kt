@@ -71,15 +71,8 @@ class SpamFilterTest {
         assertEquals("modbit.co", baseDomain("a@peak.modbit.co"))
     }
 
-    @Test fun listsSuspectsAnewAndKeepsWhatWasMoved() {
+    @Test fun bringsTheSavedInboxUpToDate() {
         fun at(time: Long) = mail("a@b.example", "Mail $time").copy(time = time)
-        val (old, back, stale, found) = List(4) { at(it.toLong()) }
-        val list = relist(
-            listOf(Caught(old, "", true, 0), Caught(back, "", true, 0), Caught(stale, "", false, 0)),
-            listOf(back.copy(id = "new"), found), listOf(Caught(found, "", false, 0)),
-        )
-        assertEquals(listOf(found, old), list.map { it.mail })
-
         val page = List(Api.PAGE) { at(1000L - it) }
         val older = at(5)
         assertEquals(page + older, inboxNow(page, listOf(at(990), page[3], older)))

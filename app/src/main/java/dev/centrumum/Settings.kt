@@ -6,8 +6,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Something the filter called spam. [moved] is false if it was only noted. */
-data class Caught(val mail: Mail, val reason: String, val moved: Boolean, val time: Long)
+/** Mail in the inbox that the filter calls spam. */
+data class Caught(val mail: Mail, val reason: String)
 
 /** Everything the app keeps. The mail itself stays on the server, except for what the filter learns from. */
 class Settings(context: Context) {
@@ -73,14 +73,14 @@ class Settings(context: Context) {
     @get:Synchronized
     val caught: List<Caught>
         get() = read(caughtFile)?.optJSONArray("caught").objects().mapNotNull { o ->
-            o.optJSONObject("mail")?.let { Caught(mail(it), o.optString("reason"), o.optBoolean("moved"), o.optLong("time")) }
+            o.optJSONObject("mail")?.let { Caught(mail(it), o.optString("reason")) }
         }
 
     @Synchronized
     fun updateCaught(change: (List<Caught>) -> List<Caught>) {
         val list = change(caught).distinctBy { it.mail.id }.take(300)
         write(caughtFile, JSONObject().put("caught", JSONArray(list.map {
-            JSONObject().put("mail", it.mail.toJson()).put("reason", it.reason).put("moved", it.moved).put("time", it.time)
+            JSONObject().put("mail", it.mail.toJson()).put("reason", it.reason)
         })))
     }
 

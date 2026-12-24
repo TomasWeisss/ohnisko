@@ -60,21 +60,9 @@ class Api(private val settings: Settings) {
         move(ids, folders.id(SPAM))
     }
 
-    suspend fun notSpam(mail: Mail, folders: List<Folder>) {
-        val ids = listOf(findSpam(mail, folders).id)
+    suspend fun notSpam(ids: List<String>, folders: List<Folder>) {
         patch("markNoSpam", ids)
         move(ids, folders.id(INBOX))
-    }
-
-    /** [mail] as it is in the spam folder now. */
-    suspend fun findSpam(mail: Mail, folders: List<Folder>): Mail {
-        // ponytail: looks through the newest 500, search on the server if the spam folder gets bigger
-        for (number in 0 until 10) {
-            val page = mails(folders.id(SPAM), number)
-            page.firstOrNull { it.id == mail.id || it.isSame(mail) }?.let { return it }
-            if (page.size < PAGE) break
-        }
-        throw IOException("This mail is no longer in the spam folder")
     }
 
     private fun List<Folder>.id(system: String) = firstOrNull { it.system == system }?.id ?: throw IOException("Centrum has no $system folder")

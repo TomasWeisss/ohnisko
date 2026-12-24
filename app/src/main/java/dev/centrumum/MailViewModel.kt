@@ -30,8 +30,8 @@ data class MailState(
     val moveSpam: Boolean = false,
     val lastCheck: Long = 0,
 ) {
-    /** Whether [mail] is in the spam folder. It can also come from the filter list while another folder is shown. */
-    fun isSpam(mail: Mail) = if (mails.any { it.id == mail.id }) folder?.system == SPAM else caught.any { it.moved && it.mail.id == mail.id }
+    /** Whether [mail] is in the spam folder. Suspects and notifications can be opened while it is shown, but are in the inbox. */
+    fun isSpam(mail: Mail) = folder?.system == SPAM && mails.any { it.id == mail.id }
 }
 
 class MailViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -130,11 +130,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(open = mail, body = null, bodyError = null) }
         reading = viewModelScope.launch {
             try {
-                val id = currentId(mail)
-                val body = api.body(id)
+                val body = api.body(mail.id)
                 _state.update { it.copy(body = body) }
                 if (!mail.seen) {
-                    api.markRead(listOf(id), true)
+                    api.markRead(listOf(mail.id), true)
                     change(mail.copy(seen = true))
                 }
             } catch (e: CancellationException) {
@@ -146,16 +145,13 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The filter list has the ids from before the mails were moved. */
-    private suspend fun currentId(mail: Mail) = if (_state.value.isSpam(mail)) api.findSpam(mail, _state.value.folders).id else mail.id
-
     fun close() {
         reading?.cancel()
         _state.update { it.copy(open = null, body = null, bodyError = null) }
     }
 
     fun markUnread(mail: Mail) = run {
-        api.markRead(listOf(currentId(mail)), false)
+        api.markRead(listOf(mail.id), false)
         change(mail.copy(seen = false))
         close()
     }
@@ -164,7 +160,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     fun delete(mail: Mail) = run {
         val trash = _state.value.folders.firstOrNull { it.system == TRASH } ?: error("There is no trash folder")
         checker.exclusive {
-            api.move(listOf(currentId(mail)), trash.id)
+            api.move(listOf(mail.id), trash.id)
             settings.updateCaught { list -> list.filter { !it.mail.isSame(mail) } }
             settings.dropLessons()
         }
@@ -177,12 +173,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             settings.trusted -= mails.map { it.from.email }.toSet()
             settings.cleared -= mails.map { it.key }.toSet()
             settings.learn(mails, spam = true)
-            settings.updateCaught { list ->
-                val now = System.currentTimeMillis()
-                val (known, others) = list.partition { c -> mails.any(c.mail::isSame) }
-                val moved = mails.map { m -> Caught(m, known.firstOrNull { it.mail.isSame(m) }?.reason ?: "You marked it", true, now) }
-                (moved + others).sortedByDescending { it.mail.time }
-            }
+            settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
         }
         gone(mails, if (mails.size == 1) "Marked as spam" else "Marked ${mails.size} as spam")
         // Finds more of the same kind right away.
@@ -194,7 +185,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         // Spam often pretends to come from the user, so their own address is never trusted.
         val trust = mail.from.email.isNotEmpty() && mail.from.email != settings.email
         checker.exclusive {
-            if (moved) api.notSpam(mail, _state.value.folders)
+            if (moved) api.notSpam(listOf(mail.id), _state.value.folders)
             if (trust) settings.trusted += mail.from.email
             settings.cleared += mail.key
             settings.learn(listOf(mail), spam = false)

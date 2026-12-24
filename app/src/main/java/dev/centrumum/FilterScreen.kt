@@ -28,13 +28,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-/** What the filter caught, so that mistakes can be undone, and its one switch. */
+/** The suspects in the inbox, and the one switch of the filter. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
-    val (moved, suspects) = state.caught.partition { it.moved }
+    val suspects = state.caught
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     PredictiveBack(onClose) { modifier ->
         Scaffold(modifier, topBar = {
@@ -46,7 +46,7 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
                         headlineContent = { Text("Move spam automatically") },
                         supportingContent = {
                             Text(
-                                if (state.moveSpam) "New spam goes to the spam folder without a notification."
+                                if (state.moveSpam) "New spam goes to the spam folder without a notification. Look there for mistakes now and then."
                                 else "Trial: suspected spam stays in the inbox, with only a silent notification. Turn this on once the suspects below look right.",
                             )
                         },
@@ -66,11 +66,6 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
                     }
                 }
                 items(suspects, key = { it.mail.id }) { CaughtRow(it, vm, Modifier.animateItem()) }
-                item(key = "moved") {
-                    Heading("Moved to the spam folder (${moved.size})")
-                    if (moved.isEmpty()) Text("None", color = quiet, modifier = Modifier.padding(horizontal = 16.dp))
-                }
-                items(moved, key = { it.mail.id }) { CaughtRow(it, vm, Modifier.animateItem()) }
                 item {
                     TextButton(onClick = { signingOut = true }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 24.dp)) { Text("Sign out of ${state.email}") }
                     Text("Centrumum ${BuildConfig.VERSION_NAME}", color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
@@ -78,7 +73,7 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
             }
         }
     }
-    if (marking) Confirm("Mark ${suspects.size} mails as spam?", "They move to the spam folder. You can undo it one by one.", "Mark as spam", { marking = false }) { vm.spam(suspects.map { it.mail }) }
+    if (marking) Confirm("Mark ${suspects.size} mails as spam?", "They move to the spam folder. You can undo it there one by one.", "Mark as spam", { marking = false }) { vm.spam(suspects.map { it.mail }) }
     if (signingOut) Confirm("Sign out?", "This also deletes what the filter learned on this phone. Your mail stays on Centrum.", "Sign out", { signingOut = false }) {
         onClose()
         vm.signOut()
@@ -95,8 +90,8 @@ private fun Heading(text: String) = Text(
 private fun CaughtRow(caught: Caught, vm: MailViewModel, modifier: Modifier) = Column(modifier) {
     MailRow(caught.mail, note = caught.reason) { vm.open(caught.mail) }
     Row(Modifier.padding(start = 60.dp)) {
-        TextButton(onClick = { vm.notSpam(caught.mail, caught.moved) }) { Text("Not spam") }
-        if (!caught.moved) TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text("Mark as spam") }
+        TextButton(onClick = { vm.notSpam(caught.mail, moved = false) }) { Text("Not spam") }
+        TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text("Mark as spam") }
     }
 }
 

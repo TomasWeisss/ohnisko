@@ -54,12 +54,11 @@ class Checker(private val context: Context, private val api: Api, private val se
             // Only sure spam, so that one mistake doesn't lead to the next.
             settings.learn(spam.filter { trick(it) != null }, spam = true)
         }
-        val now = System.currentTimeMillis()
         // Suspects are listed anew each time, because the filter may know better by now and mail may be gone.
-        settings.updateCaught { old -> relist(old, current, suspects.map { (mail, verdict) -> Caught(mail, verdict.reason, move && mail in spam, now) }) }
+        settings.updateCaught { suspects.filter { !move || it.first !in spam }.map { (mail, verdict) -> Caught(mail, verdict.reason) } }
         Log.i("Centrumum", "${current.size} in the inbox with ${suspects.size} spam, ${new.size} new with ${spam.size} spam")
         settings.checked = before.orEmpty() + new.map { it.id }
-        settings.lastCheck = now
+        settings.lastCheck = System.currentTimeMillis()
         if (before != null) {
             (new - spam.toSet()).forEach { notify(it, MAIL_CHANNEL) }
             if (!move) spam.forEach { notify(it, SUSPECT_CHANNEL) }
@@ -130,12 +129,6 @@ class Checker(private val context: Context, private val api: Api, private val se
 /** The [saved] inbox brought up to date with its first [page]. What should be on that page but isn't was moved or deleted. */
 internal fun inboxNow(page: List<Mail>, saved: List<Mail>): List<Mail> =
     if (page.size < Api.PAGE) page else (page + saved.filter { it.time <= page.last().time }).distinctBy { it.id }
-
-/** Keeps what is in the spam folder and replaces the suspects. What is back in the [inbox] is no longer in the spam folder. */
-internal fun relist(old: List<Caught>, inbox: List<Mail>, found: List<Caught>): List<Caught> {
-    val here = inbox.map { it.key }.toSet()
-    return (old.filter { it.moved && it.mail.key !in here } + found).sortedByDescending { it.mail.time }
-}
 
 /** Android runs this about every 15 minutes, which is the most it allows, and less often while the phone sleeps. */
 class CheckService : JobService() {

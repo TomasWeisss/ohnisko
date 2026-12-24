@@ -90,7 +90,7 @@ private fun Heading(text: String) = Text(
 private fun CaughtRow(caught: Caught, vm: MailViewModel, modifier: Modifier) = Column(modifier) {
     MailRow(caught.mail, note = caught.reason) { vm.open(caught.mail) }
     Row(Modifier.padding(start = 60.dp)) {
-        TextButton(onClick = { vm.notSpam(caught.mail, moved = false) }) { Text("Not spam") }
+        TextButton(onClick = { vm.notSpam(listOf(caught.mail), moved = false) }) { Text("Not spam") }
         TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text("Mark as spam") }
     }
 }

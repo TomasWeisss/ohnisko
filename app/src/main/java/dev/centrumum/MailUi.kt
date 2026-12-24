@@ -10,7 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,9 +49,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -72,6 +74,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -164,10 +167,16 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
         searching = false
         if (state.search.isNotEmpty()) vm.search("")
     }
+    var selected by rememberSaveable(state.folder?.id, state.search) { mutableStateOf(emptyList<String>()) }
+    // Mail that is gone after a refresh is no longer selected.
+    val chosen = state.mails.filter { it.id in selected }
+    val toggle = { mail: Mail -> selected = if (mail.id in selected) selected - mail.id else selected + mail.id }
+    BackHandler(chosen.isNotEmpty()) { selected = emptyList() }
     BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
 
     ModalNavigationDrawer(
         drawerState = drawer,
+        gesturesEnabled = chosen.isEmpty(),
         drawerContent = {
             ModalDrawerSheet(drawer) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
@@ -205,7 +214,7 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
         },
     ) {
         Scaffold(topBar = {
-            TopAppBar(
+            if (chosen.isNotEmpty()) SelectionBar(chosen, state.folder, vm) { selected = emptyList() } else TopAppBar(
                 title = {
                     if (searching) TextField(
                         typed, onValueChange = { typed = it }, placeholder = { Text("Search this folder") }, singleLine = true,
@@ -241,7 +250,10 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
                         )
                     }
                     items(state.mails, key = { it.id }) { mail ->
-                        MailRow(mail, toMe = state.folder?.system != SENT, Modifier.animateItem()) { vm.open(mail) }
+                        MailRow(
+                            mail, toMe = state.folder?.system != SENT, Modifier.animateItem(),
+                            selected = if (chosen.isEmpty()) null else mail.id in selected, onLongClick = { toggle(mail) },
+                        ) { if (chosen.isEmpty()) vm.open(mail) else toggle(mail) }
                     }
                     if (state.more) item(key = "more") {
                         LaunchedEffect(state.mails.size) { vm.loadMore() }
@@ -253,6 +265,29 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
     }
 }
 
+/** What can be done with the [chosen] mails, instead of the usual top bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionBar(chosen: List<Mail>, folder: Folder?, vm: MailViewModel, onClose: () -> Unit) {
+    val act = { action: (List<Mail>) -> Unit ->
+        action(chosen)
+        onClose()
+    }
+    TopAppBar(
+        title = { Text("${chosen.size}") },
+        navigationIcon = { SmallIcon(R.drawable.ic_close, "Clear selection", onClose) },
+        actions = {
+            if (chosen.any { !it.seen }) SmallIcon(R.drawable.ic_mail_open, "Mark as read") { act { vm.mark(it, read = true) } }
+            else SmallIcon(R.drawable.ic_mail, "Mark as unread") { act { vm.mark(it, read = false) } }
+            // The user's own mail must not teach the filter.
+            if (folder?.system == SPAM) TextButton(onClick = { act { vm.notSpam(it, moved = true) } }) { Text("Not spam") }
+            else if (folder?.system != SENT) SmallIcon(R.drawable.ic_bad, "Mark as spam") { act { vm.spam(it) } }
+            if (folder?.system != TRASH) SmallIcon(R.drawable.ic_delete, "Move to trash") { act { vm.delete(it) } }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+    )
+}
+
 private val Folder.icon
     get() = when (system) {
         INBOX -> R.drawable.ic_mail
@@ -262,20 +297,30 @@ private val Folder.icon
         else -> R.drawable.ic_folder
     }
 
+/** [selected] is null while nothing is being selected. */
 @Composable
-fun MailRow(mail: Mail, toMe: Boolean = true, modifier: Modifier = Modifier, note: String? = null, onClick: () -> Unit) {
+fun MailRow(
+    mail: Mail, toMe: Boolean = true, modifier: Modifier = Modifier, note: String? = null,
+    selected: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val person = if (toMe) mail.from else mail.to.firstOrNull() ?: mail.from
     val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
     Row(
-        modifier.fillMaxWidth().clickable(onClick = onClick).semantics { stateDescription = if (mail.seen) "Read" else "Unread" }.padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().background(if (selected == true) colors.secondaryContainer else Color.Transparent)
+            .combinedClickable(onLongClickLabel = "Select", onLongClick = onLongClick, onClick = onClick)
+            .semantics {
+                stateDescription = if (mail.seen) "Read" else "Unread"
+                if (selected != null) this.selected = selected
+            }.padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (mail.seen) colors.surfaceContainerHighest else colors.primaryContainer),
+            Modifier.size(40.dp).clip(CircleShape).background(if (selected == true) colors.primary else if (mail.seen) colors.surfaceContainerHighest else colors.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
+            if (selected == true) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
+            else Text(
                 person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
                 color = if (mail.seen) colors.onSurfaceVariant else colors.onPrimaryContainer, style = MaterialTheme.typography.titleMedium,
             )

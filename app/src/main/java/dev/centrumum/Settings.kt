@@ -88,6 +88,9 @@ class Settings(context: Context) {
     @get:Synchronized
     val marked: List<Mail> get() = read(markedFile)?.optJSONArray("marked").objects().map(::mail)
 
+    /** [marked] without spam that pretends to come from the user, or their notes to themselves would count as spam too. */
+    val lessonSpam get() = marked.filter { it.from.email != email }
+
     /** What the filter learned from the mailbox, or null if that is missing or older than a day. */
     @Synchronized
     fun lessons(): Lessons? = read(lessonsFile)?.takeIf { System.currentTimeMillis() - it.optLong("time") < 24 * 3_600_000L }?.let { o ->

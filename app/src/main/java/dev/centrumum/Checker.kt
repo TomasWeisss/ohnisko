@@ -38,7 +38,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         val page = api.mails(inbox.id)
         val lessons = settings.lessons() ?: fetchLessons(folders)
         val current = inboxNow(page, lessons.inbox)
-        val filter = SpamFilter(settings.marked, current, lessons.known + settings.trusted, KnownSpam.shipped)
+        val filter = SpamFilter(settings.lessonSpam, current, lessons.known + settings.trusted, KnownSpam.shipped)
         val cleared = settings.cleared
         val suspects = current.filter { it.key !in cleared }.map { it to filter.judge(it) }.filter { it.second.spam }
         val before = settings.checked
@@ -79,7 +79,7 @@ class Checker(private val context: Context, private val api: Api, private val se
             val lessons = settings.lessons() ?: fetchLessons(folders)
             val marked = settings.marked
             val skip = settings.cleared + marked.map { it.key }
-            val filter = SpamFilter(marked, inbox, lessons.known + settings.trusted, KnownSpam.shipped)
+            val filter = SpamFilter(settings.lessonSpam, inbox, lessons.known + settings.trusted, KnownSpam.shipped)
             val suspects = inbox.filter { it.key !in skip }.map { it to filter.judge(it) }.filter { it.second.spam }.map { (mail, verdict) -> Caught(mail, verdict.reason) }
             settings.updateCaught { suspects }
             inbox.size to suspects.size

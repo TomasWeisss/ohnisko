@@ -20,7 +20,6 @@ class SpamFilterTest {
         assertTrue(filter.judge(mail("x1@s1.top", "Anything else")).spam)
         assertTrue(filter.judge(mail("new@other.example", "EXCLUSIVE casino bonus 9999 waiting today!!!")).spam)
         assertTrue(filter.judge(mail("another@bulkmail.example", "Hello there")).spam)
-        assertTrue(filter.judge(mail("new@fresh.example", "Your jackpot bonus", "Free spins casino claim now", "Casino Royal")).spam)
     }
 
     @Test fun keepsRealMail() {
@@ -41,8 +40,30 @@ class SpamFilterTest {
         assertTrue(filter.judge(mail("new@other.example", "Exclusive casino bonus waiting today")).spam)
     }
 
-    @Test fun oneSpamMailIsNotEnoughToLearnWords() =
-        assertFalse(SpamFilter(spam.take(1), good, emptySet()).judge(mail("a@b.example", "Free casino spins jackpot")).spam)
+    @Test fun wordsAloneAreNotSpam() {
+        val filter = SpamFilter(spam + List(30) { mail("p$it@q$it.top", "Vaše zásilka $it čeká, potvrďte platbu", "Vážený zákazníku, váš balík") }, good, emptySet())
+        assertFalse(filter.judge(mail("info@shop.example", "Vaše zásilka je na cestě", "Vážený zákazníku, balík čeká na výdejně")).spam)
+    }
+
+    @Test fun oneAbusedSubdomainDoesNotBlockTheCompany() {
+        val filter = SpamFilter(List(20) { mail("news$it@noreply.railway.example", "Offer $it") }, good, emptySet())
+        assertTrue(filter.judge(mail("other@noreply.railway.example", "Hello")).spam)
+        assertFalse(filter.judge(mail("tickets@railway.example", "Your ticket")).spam)
+    }
+
+    @Test fun seesWhoItPretendsToBe() {
+        fun by(name: String, email: String) = pretends(mail(email, "Hello", name = name)) != null
+        assertTrue(by("Air Bank a.s.", "support@regardtisse.example"))
+        assertTrue(by("GOOGLE", "x@evil.example"))
+        assertTrue(by("info@airbank.cz", "webmaster@evil.example"))
+        assertTrue(by("Microsoft", "x@microsoft.com.evil.example"))
+        assertFalse(by("Microsoft", "account-security-noreply@accountprotection.microsoft.com"))
+        assertFalse(by("Microsoft SwiftKey", "notifications@email.bing.com"))
+        assertFalse(by("jan@prace.cz via Dropbox", "no-reply@dropbox.com"))
+        assertFalse(by("Google Play", "googleplay-noreply@google.com"))
+        assertFalse(by("jan@prace.cz", "jan@gmail.com"))
+        assertFalse(by("Pavel Alzák", "pavel@firma.example"))
+    }
 
     @Test fun seesThroughDisguisedLetters() = assertEquals(subjectKey("Bonus zdarma"), subjectKey("𝐁𝐨𝐧𝐮𝐬 zd\u00ADarma 123"))
 
@@ -59,6 +80,11 @@ class SpamFilterTest {
         assertTrue(spam("Obnovení předplatného", name = "Tým GσσgIᥱ One"))
         assertTrue(spam("𝖯ř𝖾𝗋𝗎š𝖾𝗇í"))
         assertTrue(spam("Účet končí", preview = "Potvrďte prosím!  5YBOYBYmjqn3QvXN2wQQtKGC0MojOeMlTxcTGFAO9uPyfGGkGh7csUDO9YmApYKRPbYu5p5c"))
+        assertTrue(spam("Uvítací B0NUS"))
+        assertTrue(spam("Hra v kasinu CASIN0-INFINITY"))
+        assertFalse(spam("IDOS.cz - e-ticket: NKJGU0"))
+        assertFalse(spam("Angular with Auth0"))
+        assertFalse(spam("Kód XK0RTD"))
         assertFalse(spam("Nintendo Switch版 𝗦𝗔𝗟𝗘 µTorrent"))
         assertFalse(spam("Привет от Ивана, Windows 10 a 100% sleva VANOCE200"))
     }

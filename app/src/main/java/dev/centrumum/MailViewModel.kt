@@ -1,0 +1,227 @@
+package dev.centrumum
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class MailState(
+    val signedIn: Boolean,
+    val email: String,
+    val folders: List<Folder> = emptyList(),
+    val folder: Folder? = null,
+    val mails: List<Mail> = emptyList(),
+    val more: Boolean = false,
+    val loading: Boolean = false,
+    val search: String = "",
+    /** The mail being read, and its text once it's there. */
+    val open: Mail? = null,
+    val body: MailBody? = null,
+    val bodyError: String? = null,
+    val message: String? = null,
+    val caught: List<Caught> = emptyList(),
+    val moveSpam: Boolean = false,
+    val lastCheck: Long = 0,
+) {
+    /** Whether the open mail is in the spam folder. It can also come from the filter list while another folder is shown. */
+    val openIsSpam get() = caught.firstOrNull { it.mail.id == open?.id }?.moved ?: (folder?.system in SPAM)
+}
+
+class MailViewModel(private val app: Application) : AndroidViewModel(app) {
+    private val settings = (app as App).settings
+    private val api = (app as App).api
+    private val checker = (app as App).checker
+    private val _state = MutableStateFlow(MailState(settings.signedIn, settings.email))
+    val state = _state.asStateFlow()
+    private var listing: Job? = null
+    private var reading: Job? = null
+
+    init {
+        if (settings.signedIn) start()
+    }
+
+    private fun start() {
+        CheckService.schedule(app)
+        refresh()
+        check()
+    }
+
+    fun signIn(email: String, password: String) = run {
+        _state.update { it.copy(loading = true) }
+        val address = email.trim().lowercase()
+        api.signIn(address, password)
+        if (address != settings.email) {
+            val token = settings.token
+            settings.forget()
+            settings.token = token
+        }
+        settings.saveAccount(address, password)
+        _state.value = MailState(signedIn = true, email = address)
+        start()
+    }
+
+    fun signOut() {
+        CheckService.cancel(app)
+        listing?.cancel()
+        reading?.cancel()
+        settings.forget()
+        _state.value = MailState(signedIn = false, email = "")
+    }
+
+    fun openFolder(folder: Folder) {
+        _state.update { it.copy(folder = folder, mails = emptyList(), more = false, search = "") }
+        refresh()
+    }
+
+    fun search(text: String) {
+        _state.update { it.copy(search = text, mails = emptyList(), more = false) }
+        refresh()
+    }
+
+    fun refresh() {
+        listing?.cancel()
+        listing = run {
+            _state.update { it.copy(loading = true) }
+            val folders = api.folders()
+            val old = _state.value.folder
+            val folder = folders.firstOrNull { it.id == old?.id } ?: folders.firstOrNull { it.system == INBOX } ?: folders.firstOrNull()
+            _state.update { it.copy(folders = folders, folder = folder) }
+            if (folder == null) return@run
+            val mails = api.mails(folder.id, search = _state.value.search)
+            _state.update { it.copy(mails = mails, more = mails.size >= 50) }
+        }
+    }
+
+    fun loadMore() {
+        val now = _state.value
+        val folder = now.folder ?: return
+        if (now.loading || !now.more) return
+        listing = run {
+            _state.update { it.copy(loading = true) }
+            val page = api.mails(folder.id, from = now.mails.size, search = now.search)
+            // New mail shifts the pages, so some can come twice.
+            _state.update { s -> s.copy(mails = (s.mails + page).distinctBy { it.id }, more = page.size >= 50) }
+        }
+    }
+
+    /** Filters new mail right away, and shows the results. */
+    fun check() = run {
+        try {
+            checker.check()
+        } finally {
+            showFilter()
+        }
+        if (settings.moveSpam && _state.value.folder?.system == INBOX && _state.value.search.isEmpty()) refresh()
+    }
+
+    private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck) }
+
+    fun open(mail: Mail) {
+        checker.dismiss(mail)
+        reading?.cancel()
+        _state.update { it.copy(open = mail, body = null, bodyError = null) }
+        reading = viewModelScope.launch {
+            try {
+                val body = api.body(mail.id)
+                _state.update { it.copy(body = body) }
+                if (!mail.seen) {
+                    api.markRead(listOf(mail.id), true)
+                    change(mail.copy(seen = true))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed(e)
+                _state.update { it.copy(bodyError = e.message ?: "Couldn't load this mail") }
+            }
+        }
+    }
+
+    fun close() {
+        reading?.cancel()
+        _state.update { it.copy(open = null, body = null, bodyError = null) }
+    }
+
+    fun markUnread(mail: Mail) = run {
+        api.markRead(listOf(mail.id), false)
+        change(mail.copy(seen = false))
+        close()
+    }
+
+    /** Moves to the trash. Nothing in the app deletes for good. */
+    fun delete(mail: Mail) = run {
+        val trash = _state.value.folders.firstOrNull { it.system == TRASH } ?: error("There is no trash folder")
+        api.move(listOf(mail.id), trash.id)
+        gone(listOf(mail), "Moved to trash")
+    }
+
+    fun spam(mails: List<Mail>) = run {
+        api.markSpam(mails.map { it.id })
+        val senders = mails.map { it.from.email }.toSet()
+        settings.trusted -= senders
+        settings.saveLessons(null)
+        val ids = mails.map { it.id }.toSet()
+        settings.updateCaught { list -> list.map { if (it.mail.id in ids) it.copy(moved = true) else it } }
+        gone(mails, if (mails.size == 1) "Marked as spam" else "Marked ${mails.size} as spam")
+    }
+
+    /** Takes mail back out of the spam folder, or off the list of suspects, and trusts its sender from now on. */
+    fun notSpam(mail: Mail, moved: Boolean) = run {
+        if (moved) api.unmarkSpam(listOf(mail.id))
+        // Spam often pretends to come from the user, so their own address is never trusted.
+        if (mail.from.email.isNotEmpty() && mail.from.email != settings.email) settings.trusted += mail.from.email
+        settings.saveLessons(null)
+        settings.updateCaught { list -> list.filter { it.mail.id != mail.id } }
+        if (moved) gone(listOf(mail), "Moved to the inbox") else {
+            showFilter()
+            _state.update { it.copy(message = "Noted. ${mail.from.label} is trusted now") }
+        }
+    }
+
+    fun setMoveSpam(on: Boolean) {
+        settings.moveSpam = on
+        showFilter()
+    }
+
+    fun messageShown() = _state.update { it.copy(message = null) }
+
+    private fun change(mail: Mail) = _state.update { s ->
+        s.copy(mails = s.mails.map { if (it.id == mail.id) mail else it }, open = if (s.open?.id == mail.id) mail else s.open)
+    }
+
+    private fun gone(mails: List<Mail>, message: String) {
+        val ids = mails.map { it.id }.toSet()
+        mails.forEach(checker::dismiss)
+        if (_state.value.open?.id in ids) close()
+        _state.update { s -> s.copy(mails = s.mails.filter { it.id !in ids }, message = message) }
+        showFilter()
+    }
+
+    private fun run(work: suspend () -> Unit): Job = viewModelScope.launch {
+        try {
+            withContext(Dispatchers.Default) { work() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed(e)
+        } finally {
+            _state.update { it.copy(loading = false) }
+        }
+    }
+
+    private fun failed(e: Exception) {
+        val text = when (e) {
+            is java.net.UnknownHostException, is java.net.ConnectException -> "No connection to Centrum"
+            is java.net.SocketTimeoutException -> "Centrum took too long to answer"
+            else -> e.message ?: "Something went wrong"
+        }
+        _state.update { it.copy(message = text, signedIn = settings.signedIn) }
+    }
+}

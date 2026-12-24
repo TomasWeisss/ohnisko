@@ -1,0 +1,331 @@
+package dev.centrumum
+
+import android.Manifest
+import android.os.Build
+import android.text.format.DateUtils
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+@Composable
+fun MailUi(vm: MailViewModel) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbar.showSnackbar(it)
+            vm.messageShown()
+        }
+    }
+    Surface(Modifier.fillMaxSize()) {
+        when {
+            !state.signedIn -> SignIn(state, vm::signIn)
+            else -> {
+                MailList(vm, state, onSettings = { settings = true })
+                if (settings) FilterScreen(state, vm, onClose = { settings = false })
+                state.open?.let { Reader(it, state, vm) }
+            }
+        }
+        Box(Modifier.fillMaxSize().imePadding().padding(bottom = 24.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) }
+    }
+}
+
+@Composable
+private fun SignIn(state: MailState, onSignIn: (String, String) -> Unit) {
+    var email by rememberSaveable { mutableStateOf(state.email) }
+    // Not rememberTextFieldState, which would hand the password to the system unencrypted.
+    val password = remember { TextFieldState() }
+    val ready = '@' in email && password.text.isNotEmpty() && !state.loading
+    val submit = { if (ready) onSignIn(email, password.text.toString()) }
+    Column(
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_mail), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+        Text("Centrumum", style = MaterialTheme.typography.headlineLarge)
+        Text(
+            "Sign in with your Centrum account. The password is stored encrypted on this phone and only sent to Centrum.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp),
+        )
+        OutlinedTextField(
+            email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+        )
+        OutlinedSecureTextField(
+            password, label = { Text("Password") },
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            onKeyboardAction = { submit() },
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+        )
+        Button(onClick = submit, enabled = ready) { Text(if (state.loading) "Signing in…" else "Sign in") }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    // Catches up on what arrived since the last look.
+    LifecycleStartEffect(Unit) {
+        if (System.currentTimeMillis() - state.lastCheck > 60_000 && state.lastCheck > 0) {
+            vm.refresh()
+            vm.check()
+        }
+        onStopOrDispose {}
+    }
+    var typed by rememberSaveable(state.search) { mutableStateOf(state.search) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    BackHandler(searching) {
+        searching = false
+        if (state.search.isNotEmpty()) vm.search("")
+    }
+    BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            ModalDrawerSheet(drawer) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                    Text("Centrumum", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 20.dp))
+                    Text(
+                        state.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, bottom = 16.dp),
+                    )
+                    state.folders.forEach { folder ->
+                        NavigationDrawerItem(
+                            label = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            selected = folder.id == state.folder?.id,
+                            icon = { Icon(painterResource(folder.icon), contentDescription = null) },
+                            badge = if (folder.unread > 0) ({ Text("${folder.unread}") }) else null,
+                            onClick = {
+                                searching = false
+                                vm.openFolder(folder)
+                                scope.launch { drawer.close() }
+                            },
+                            modifier = Modifier.padding(start = 16.dp * folder.level.coerceIn(0, 4)),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    NavigationDrawerItem(
+                        label = { Text("Spam filter and settings") }, selected = false,
+                        icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
+                        onClick = {
+                            onSettings()
+                            scope.launch { drawer.close() }
+                        },
+                        modifier = Modifier.padding(bottom = 16.dp),
+                    )
+                }
+            }
+        },
+    ) {
+        Scaffold(topBar = {
+            TopAppBar(
+                title = {
+                    if (searching) TextField(
+                        typed, onValueChange = { typed = it }, placeholder = { Text("Search this folder") }, singleLine = true,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                        textStyle = MaterialTheme.typography.bodyLarge,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            focus.clearFocus()
+                            vm.search(typed.trim())
+                        }),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) else Text(state.folder?.name ?: "Centrumum", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = { SmallIcon(R.drawable.ic_menu, "Folders") { scope.launch { drawer.open() } } },
+                actions = {
+                    if (searching) SmallIcon(R.drawable.ic_close, "Close search") {
+                        searching = false
+                        if (state.search.isNotEmpty()) vm.search("")
+                    } else SmallIcon(R.drawable.ic_search, "Search") { searching = true }
+                },
+            )
+        }) { padding ->
+            PullToRefreshBox(isRefreshing = state.loading, onRefresh = { vm.refresh(); vm.check() }, modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) {
+                    if (state.mails.isEmpty() && !state.loading) item {
+                        Text(
+                            if (state.search.isEmpty()) "Nothing here" else "Nothing found",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(64.dp),
+                        )
+                    }
+                    items(state.mails, key = { it.id }) { mail ->
+                        MailRow(mail, toMe = state.folder?.system != SENT, Modifier.animateItem()) { vm.open(mail) }
+                    }
+                    if (state.more) item(key = "more") {
+                        LaunchedEffect(state.mails.size) { vm.loadMore() }
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val Folder.icon
+    get() = when (system) {
+        INBOX -> R.drawable.ic_mail
+        TRASH -> R.drawable.ic_delete
+        in SPAM -> R.drawable.ic_bad
+        "drafts" -> R.drawable.ic_edit
+        else -> R.drawable.ic_folder
+    }
+
+@Composable
+fun MailRow(mail: Mail, toMe: Boolean = true, modifier: Modifier = Modifier, note: String? = null, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val person = if (toMe) mail.from else mail.to.firstOrNull() ?: mail.from
+    val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
+    Row(
+        modifier.fillMaxWidth().clickable(onClick = onClick).semantics { stateDescription = if (mail.seen) "Read" else "Unread" }.padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (mail.seen) colors.surfaceContainerHighest else colors.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
+                color = if (mail.seen) colors.onSurfaceVariant else colors.onPrimaryContainer, style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(shortTime(mail.time), style = MaterialTheme.typography.labelMedium, color = if (mail.seen) colors.onSurfaceVariant else colors.primary)
+            }
+            Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (mail.preview.isNotBlank()) {
+                Text(mail.preview, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (note != null) Text(note, color = colors.tertiary, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+fun shortTime(time: Long): String {
+    val flags = if (DateUtils.isToday(time)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
+    return DateUtils.formatDateTime(LocalContext.current, time, flags)
+}
+
+/** Shrinks the page while the user swipes back. */
+@Composable
+fun PredictiveBack(onBack: () -> Unit, content: @Composable (Modifier) -> Unit) {
+    val progress = remember { Animatable(0f) }
+    var edge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    val scope = rememberCoroutineScope()
+    PredictiveBackHandler { events ->
+        try {
+            events.collect {
+                edge = it.swipeEdge
+                progress.snapTo(it.progress)
+            }
+            onBack()
+        } catch (e: CancellationException) {
+            scope.launch { progress.animateTo(0f) }
+            throw e
+        }
+    }
+    content(
+        Modifier.graphicsLayer {
+            val scale = 1f - 0.1f * progress.value
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(if (edge == BackEventCompat.EDGE_LEFT) 0.8f else 0.2f, 0.5f)
+            shape = RoundedCornerShape(32.dp * progress.value.coerceIn(0f, 1f))
+            clip = progress.value > 0f
+        },
+    )
+}

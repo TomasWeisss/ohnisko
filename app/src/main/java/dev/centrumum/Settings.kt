@@ -1,0 +1,106 @@
+package dev.centrumum
+
+import android.content.Context
+import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Something the filter called spam. [moved] is false if it was only noted. */
+data class Caught(val mail: Mail, val reason: String, val moved: Boolean, val time: Long)
+
+/** Everything the app keeps. The mail itself stays on the server, except for what the filter learns from. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val secrets = SecretStore(context)
+    private val caughtFile = File(context.filesDir, "caught.json")
+    private val lessonsFile = File(context.filesDir, "lessons.json")
+
+    val email get() = prefs.getString("email", "").orEmpty()
+    val password get() = secrets.get("password")
+    val signedIn get() = secrets.has("password")
+
+    var token: String?
+        get() = secrets.get("token")
+        set(value) { if (value == null) secrets.remove("token") else check(secrets.set("token", value)) { "The phone could not store the sign-in safely" } }
+
+    fun saveAccount(email: String, password: String) {
+        check(secrets.set("password", password)) { "The phone could not store the password safely" }
+        prefs.edit { putString("email", email) }
+    }
+
+    /** Keeps what the filter knows, for signing in again after changing the password. */
+    fun signOut() {
+        secrets.remove("password")
+        secrets.remove("token")
+    }
+
+    /** For another account. */
+    fun forget() {
+        signOut()
+        prefs.edit { clear() }
+        caughtFile.delete()
+        lessonsFile.delete()
+    }
+
+    /** Off at first: the filter then only notes what it would do. */
+    var moveSpam: Boolean
+        get() = prefs.getBoolean("move_spam", false)
+        set(value) = prefs.edit { putBoolean("move_spam", value) }
+
+    /** Senders the user marked as not spam. */
+    var trusted: Set<String>
+        get() = prefs.getStringSet("trusted", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("trusted", value) }
+
+    /** The mails already checked, or null before the first check. */
+    var checked: List<String>?
+        get() = prefs.getString("checked", null)?.split('\n')
+        set(value) = prefs.edit { putString("checked", value?.takeLast(1000)?.joinToString("\n")) }
+
+    var lastCheck: Long
+        get() = prefs.getLong("last_check", 0)
+        set(value) = prefs.edit { putLong("last_check", value) }
+
+    /** Newest first. */
+    @get:Synchronized
+    val caught: List<Caught>
+        get() = read(caughtFile)?.optJSONArray("caught").objects().mapNotNull { o ->
+            o.optJSONObject("mail")?.let { Caught(mail(it), o.optString("reason"), o.optBoolean("moved"), o.optLong("time")) }
+        }
+
+    @Synchronized
+    fun updateCaught(change: (List<Caught>) -> List<Caught>) {
+        val list = change(caught).distinctBy { it.mail.id }.take(300)
+        write(caughtFile, JSONObject().put("caught", JSONArray(list.map {
+            JSONObject().put("mail", it.mail.toJson()).put("reason", it.reason).put("moved", it.moved).put("time", it.time)
+        })))
+    }
+
+    /** What the filter learned from, or null if that is missing or older than a day. */
+    @Synchronized
+    fun lessons(): Lessons? = read(lessonsFile)?.takeIf { System.currentTimeMillis() - it.optLong("time") < 24 * 3_600_000L }?.let { o ->
+        Lessons(o.optJSONArray("spam").objects().map(::mail), o.optJSONArray("other").objects().map(::mail),
+            o.optJSONArray("known").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) }.toSet() })
+    }
+
+    @Synchronized
+    fun saveLessons(lessons: Lessons?) {
+        if (lessons == null) lessonsFile.delete() else write(
+            lessonsFile,
+            JSONObject().put("time", System.currentTimeMillis()).put("spam", JSONArray(lessons.spam.map { it.toJson() }))
+                .put("other", JSONArray(lessons.other.map { it.toJson() })).put("known", JSONArray(lessons.known.toList())),
+        )
+    }
+
+    private fun read(file: File) = runCatching { JSONObject(file.readText()) }.getOrNull()
+
+    private fun write(file: File, json: JSONObject) {
+        val new = File(file.path + ".new")
+        new.writeText(json.toString())
+        new.renameTo(file)
+    }
+}
+
+/** [known] are the people the user wrote to. */
+class Lessons(val spam: List<Mail>, val other: List<Mail>, val known: Set<String>)

@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-/** The suspects in the inbox, and the one switch of the filter. */
+/** The suspects in the inbox, and all settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
@@ -38,7 +38,7 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     PredictiveBack(onClose) { modifier ->
         Scaffold(modifier, topBar = {
-            TopAppBar(title = { Text("Spam filter") }, navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", onClose) })
+            TopAppBar(title = { Text("Spam filter and settings") }, navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", onClose) })
         }) { padding ->
             LazyColumn(contentPadding = padding) {
                 item {
@@ -75,6 +75,20 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
                     }
                 }
                 items(suspects, key = { it.mail.id }) { CaughtRow(it, vm, Modifier.animateItem()) }
+                item {
+                    Heading("Pictures")
+                    ListItem(
+                        headlineContent = { Text("Always show pictures") },
+                        supportingContent = {
+                            Text(
+                                if (state.allPictures) "In all mail except spam. Senders can see when you open their mail, and your IP address."
+                                else "Only from senders you allow, with \"Show pictures\" in their mail.",
+                            )
+                        },
+                        trailingContent = { Switch(state.allPictures, onCheckedChange = null) },
+                        modifier = Modifier.toggleable(state.allPictures, role = Role.Switch, onValueChange = vm::setAllPictures),
+                    )
+                }
                 item {
                     TextButton(onClick = { signingOut = true }, modifier = Modifier.padding(horizontal = 4.dp, vertical = 24.dp)) { Text("Sign out of ${state.email}") }
                     Text("Centrumum ${BuildConfig.VERSION_NAME}", color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))

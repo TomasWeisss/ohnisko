@@ -28,12 +28,22 @@ data class MailState(
     val message: String? = null,
     val caught: List<Caught> = emptyList(),
     val moveSpam: Boolean = false,
+    val allPictures: Boolean = false,
+    val pictureSenders: Set<String> = emptySet(),
     val lastCheck: Long = 0,
     /** How many mails the check of older mail has loaded, or null when it isn't running. */
     val older: Int? = null,
 ) {
     /** Whether [mail] is in the spam folder. Suspects and notifications can be opened while it is shown, but are in the inbox. */
     fun isSpam(mail: Mail) = folder?.system == SPAM && mails.any { it.id == mail.id }
+
+    /** In the spam folder, or still in the inbox but caught by the filter. */
+    fun isSuspect(mail: Mail) = isSpam(mail) || caught.any { it.mail.isSame(mail) }
+
+    fun showsPictures(mail: Mail) = !isSuspect(mail) && (allPictures || mail.from.email in pictureSenders)
+
+    /** Spam often pretends to come from the user, so their own address is never remembered. */
+    fun canRemember(mail: Mail) = !isSuspect(mail) && mail.from.email !in setOf("", email)
 }
 
 class MailViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -51,6 +61,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun start() {
+        // Before any mail opens, because pictures depend on it.
+        showFilter()
         CheckService.schedule(app)
         refresh()
         check()
@@ -141,7 +153,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck) }
+    private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, pictureSenders = settings.pictureSenders) }
 
     fun open(mail: Mail) {
         checker.dismiss(mail)
@@ -190,6 +202,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         checker.exclusive {
             api.spam(mails.map { it.id }, _state.value.folders)
             settings.trusted -= mails.map { it.from.email }.toSet()
+            settings.pictureSenders -= mails.map { it.from.email }.toSet()
             settings.cleared -= mails.map { it.key }.toSet()
             settings.learn(mails, spam = true)
             settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
@@ -221,6 +234,17 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun setMoveSpam(on: Boolean) {
         settings.moveSpam = on
+        showFilter()
+    }
+
+    fun setAllPictures(on: Boolean) {
+        settings.allPictures = on
+        showFilter()
+    }
+
+    /** Shows or hides pictures in all mail from the sender of [mail]. */
+    fun setPictures(mail: Mail, on: Boolean) {
+        if (on) settings.pictureSenders += mail.from.email else settings.pictureSenders -= mail.from.email
         showFilter()
     }
 

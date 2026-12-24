@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -28,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.htmlEncode
@@ -35,7 +39,8 @@ import androidx.core.text.htmlEncode
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
-    var pictures by rememberSaveable(mail.id) { mutableStateOf(false) }
+    var once by rememberSaveable(mail.id) { mutableStateOf(false) }
+    val pictures = once || state.showsPictures(mail)
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     PredictiveBack(vm::close) { modifier ->
         Scaffold(
@@ -71,8 +76,13 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                 val body = state.body
                 when {
                     body != null -> {
-                        if (body.html && !pictures && Regex("<img|background", RegexOption.IGNORE_CASE).containsMatchIn(body.text)) {
-                            TextButton(onClick = { pictures = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Show pictures") }
+                        if (body.html && Regex("<img|background", RegexOption.IGNORE_CASE).containsMatchIn(body.text)) {
+                            PicturesButton(mail, state, pictures) { on ->
+                                if (state.canRemember(mail)) {
+                                    once = false
+                                    vm.setPictures(mail, on)
+                                } else once = on
+                            }
                         }
                         MailPage(body, pictures, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp))
                     }
@@ -85,8 +95,21 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
     }
 }
 
+/** Remembers the sender, except for spam: there it warns, and shows pictures only this once. */
+@Composable
+private fun PicturesButton(mail: Mail, state: MailState, shown: Boolean, onChange: (Boolean) -> Unit) {
+    val suspect = state.isSuspect(mail)
+    // Nothing to choose when the setting already shows them.
+    if (state.allPictures && !suspect) return
+    val color = if (suspect && !shown) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    TextButton(onClick = { onChange(!shown) }, colors = ButtonDefaults.textButtonColors(contentColor = color), modifier = Modifier.padding(horizontal = 4.dp)) {
+        if (suspect && !shown) Icon(painterResource(R.drawable.ic_warning), contentDescription = "Warning, suspected spam", modifier = Modifier.padding(end = 8.dp).size(18.dp))
+        Text(if (shown) "Hide pictures" else if (suspect) "Show pictures once" else "Show pictures")
+    }
+}
+
 /**
- * Shows untrusted mail. Scripts never run, and until the user asks for pictures nothing is loaded from the internet,
+ * Shows untrusted mail. Scripts never run, and until the user allows pictures nothing is loaded from the internet,
  * because that would tell the sender that the mail was opened. Links open in the browser.
  */
 @SuppressLint("SetJavaScriptEnabled")

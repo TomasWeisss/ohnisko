@@ -50,6 +50,15 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("move_spam", false)
         set(value) = prefs.edit { putBoolean("move_spam", value) }
 
+    /** Loads pictures in all mail except spam, instead of only from [pictureSenders]. */
+    var allPictures: Boolean
+        get() = prefs.getBoolean("all_pictures", false)
+        set(value) = prefs.edit { putBoolean("all_pictures", value) }
+
+    var pictureSenders: Set<String>
+        get() = prefs.getStringSet("picture_senders", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("picture_senders", value) }
+
     /** Senders the user marked as not spam. */
     var trusted: Set<String>
         get() = prefs.getStringSet("trusted", emptySet()).orEmpty().toSet()

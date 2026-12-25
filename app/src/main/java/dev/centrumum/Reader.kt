@@ -168,7 +168,7 @@ private fun Folded(mail: Mail, state: MailState, vm: MailViewModel) {
         Avatar(mail.from, if (state.showsLogo(mail)) vm.logos else null)
         Column(Modifier.weight(1f)) {
             Text(mail.from.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (mail.preview.isNotBlank()) Text(mail.preview, color = quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (mail.preview.isNotBlank()) Text(preview(mail), color = quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (mail.id in state.unfolding) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         else Text(shortTime(mail.time), color = quiet, fontWeight = weight, style = MaterialTheme.typography.labelMedium)

@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -15,7 +16,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) openFrom(intent)
-        setContent { CentrumumTheme { MailUi(viewModel) } }
+        setContent { CentrumumTheme { CompositionLocalProvider(LocalPreviews provides viewModel.previews) { MailUi(viewModel) } } }
     }
 
     override fun onNewIntent(intent: Intent) {

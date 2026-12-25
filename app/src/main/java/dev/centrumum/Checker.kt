@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Looks for new mail, filters it, and only then tells the user about it. */
-class Checker(private val context: Context, private val api: Api, private val settings: Settings) {
+class Checker(private val context: Context, private val api: Api, private val settings: Settings, private val previews: Previews) {
     private val lock = Mutex()
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
@@ -113,7 +113,8 @@ class Checker(private val context: Context, private val api: Api, private val se
         return Lessons(inbox, known).also(settings::saveLessons)
     }
 
-    private fun notify(mail: Mail, channel: String) {
+    private suspend fun notify(mail: Mail, channel: String) {
+        val preview = previews.get(mail)
         val open = Intent(context, MainActivity::class.java).putExtra(OPEN_MAIL, mail.toJson().toString()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val id = mail.id.hashCode()
         notifications.createNotificationChannels(listOf(
@@ -126,7 +127,7 @@ class Checker(private val context: Context, private val api: Api, private val se
                 .setSmallIcon(R.drawable.ic_mail)
                 .setContentTitle(mail.from.label)
                 .setContentText(mail.subject.ifBlank { "(no subject)" })
-                .setStyle(Notification.BigTextStyle().bigText(listOf(mail.subject, mail.preview).filter { it.isNotBlank() }.joinToString("\n")))
+                .setStyle(Notification.BigTextStyle().bigText(listOf(mail.subject, preview).filter { it.isNotBlank() }.joinToString("\n")))
                 .setWhen(mail.time).setShowWhen(true)
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

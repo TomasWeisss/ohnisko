@@ -86,6 +86,24 @@ class ConversationTest {
         assertEquals(listOf("Hi", jana, "a long subject", "old\nFrom: b"), listOf(apple.comment, apple.from, apple.subject, apple.text))
     }
 
+    @Test fun previewsSkipTheLinesAboveForwardedMail() {
+        fun short(preview: String, subject: String = "Fwd: x") = shortPreview(mail(1, subject).copy(preview = preview))
+        val centrum = "______________________ Původní zpráva: ________________________ > Od: \"PlayStation\" <e@x.com> > Komu: me@centrum.cz > Datum: 02.07.2026 14:20 > Předmět: Obchod P"
+        assertEquals(Short("From PlayStation", false), short(centrum))
+        assertEquals(Short("Hi Tom", true), short("Hi Tom $centrum"))
+        assertEquals(Short("Hi Tom", true), short("Hi Tom ____________________________ > Od: \"J\" <j@x.com> > Ko", "Re: x"))
+        assertEquals(Short("From j@x.com", false), short("____________ Původní zpráva: ___________ > Od: j@x.com > Komu: a@b.cz"))
+        assertEquals(Short("From Jana", false), short("---------- Forwarded message --------- From: Jana <j@x.com> Date: Mon"))
+        assertEquals(Short("From Jana", false), short("From: Jana <j@x.com> Sent: Monday To: me"))
+        assertEquals(Short("", false), short("-------- Přeposlaná zpráva -------- Předmět: x Datum: 1"))
+        for (text in listOf("From: Prague To: Brno", "Hello ---- world", "")) assertEquals(Short(text, true), short(text, "Trip"))
+    }
+
+    @Test fun previewsStartWithWords() {
+        assertEquals("Mail Hello {name} a > b", firstWords("> Mail\n>> body {\n> font: Arial;\n> }\n> td { color: red }\n>\n> Hello\u200b\u00a0{name}\na > b"))
+        assertEquals("Mail", firstWords("Mail body { font: Ari"))
+    }
+
     @Test fun leavesOtherMailAlone() {
         assertEquals(null, forward("<p>From: Prague</p><p>To: Brno</p><p>Date: Monday</p>"))
         // An answer with a copy below it.

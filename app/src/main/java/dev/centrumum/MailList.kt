@@ -559,7 +559,7 @@ private fun RowContent(mail: Mail, toMe: Boolean, note: String?, labels: List<La
             Column(part("subject")) {
                 Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (mail.preview.isNotBlank()) {
-                    Text(mail.preview, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(preview(mail), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (note != null) Text(note, color = colors.tertiary, style = MaterialTheme.typography.bodySmall)
             }

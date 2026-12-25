@@ -3,7 +3,7 @@ package dev.centrumum
 import java.text.Normalizer
 
 private val PREFIXES = Regex("^\\s*((re|odp|fwd?|aw|wg|sv)(\\[\\d+])?\\s*:\\s*)+", RegexOption.IGNORE_CASE)
-private val FORWARDED = Regex("^\\s*(fwd?|wg)\\s*:", RegexOption.IGNORE_CASE)
+internal val FORWARDED = Regex("^\\s*(fwd?|wg)\\s*:", RegexOption.IGNORE_CASE)
 
 /** Without what answering and forwarding put before it. */
 internal fun bareSubject(subject: String) = subject.replace(PREFIXES, "").trim()

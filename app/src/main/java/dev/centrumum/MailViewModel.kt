@@ -119,6 +119,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private val api = (app as App).api
     private val checker = (app as App).checker
     val logos = (app as App).logos
+    val previews = (app as App).previews
     private val _state = MutableStateFlow(MailState(settings.signedIn, settings.email))
     val state = _state.asStateFlow()
     private var listing: Job? = null
@@ -181,6 +182,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         settings.forget()
         forgetWriting()
         logos.clear()
+        previews.clear()
         _state.value = MailState(signedIn = false, email = "")
     }
 

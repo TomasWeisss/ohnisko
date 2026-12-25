@@ -105,7 +105,7 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             // A comment and the mail below it only scroll together there.
             if (body != null && (several || !body.forwarded?.comment.isNullOrEmpty())) return@Column Conversation(mail, body, state, vm)
             val (pictures, setPictures) = pictures(mail, body, state, vm)
-            if (state.conversations) Subject(mail)
+            if (state.conversations) Subject(title(mail.subject, several = false))
             Header(mail, state.body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null)
             Box(Modifier.fillMaxSize()) {
                 if (body != null) Column {
@@ -144,7 +144,7 @@ private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailV
     val before = thread.indexOfFirst { it.id == mail.id }
     // Or the opened mail would start below the screen.
     val skipped = if (all || before <= 3) 0 else before - 2
-    if (state.conversations) Subject(mail)
+    if (state.conversations) Subject(title(mail.subject, thread.size > 1))
     if (skipped > 0) {
         TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Show $skipped earlier mails") }
         HorizontalDivider()
@@ -200,9 +200,9 @@ private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailSta
 }
 
 @Composable
-private fun Subject(mail: Mail) = SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) {
+private fun Subject(subject: String) = SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) {
     val typography = MaterialTheme.typography
-    Text(mail.subject.ifBlank { "(no subject)" }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value).semantics { heading() })
+    Text(subject.ifBlank { "(no subject)" }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value).semantics { heading() })
 }
 
 @Composable
@@ -303,7 +303,7 @@ private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewMo
             }
         }
         // In a conversation it is above all mails.
-        if (!state.conversations) Subject(mail)
+        if (!state.conversations) Subject(mail.subject)
         // The button's own padding makes up the rest of the edge.
         if (details) Row(Modifier.appears().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SelectionContainer(Modifier.weight(1f)) {

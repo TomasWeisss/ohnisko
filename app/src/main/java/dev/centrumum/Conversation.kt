@@ -8,6 +8,10 @@ internal val FORWARDED = Regex("^\\s*(fwd?|wg)\\s*:", RegexOption.IGNORE_CASE)
 /** Without what answering and forwarding put before it. */
 internal fun bareSubject(subject: String) = subject.replace(PREFIXES, "").trim()
 
+/** What a conversation is about. The first mail keeps its "Fwd:" while it is alone, because then it does say something. */
+internal fun title(subject: String, several: Boolean) =
+    if (several || PREFIXES.containsMatchIn(subject) && !FORWARDED.containsMatchIn(subject)) bareSubject(subject) else subject
+
 /**
  * The mails of [found] that belong to [mail], and itself, oldest first. Centrum doesn't tell what answers what, so this goes by the
  * subject and the people. A mail without "Re:" starts a new conversation, or all monthly invoices would be one.

@@ -32,6 +32,10 @@ class ConversationTest {
         assertEquals(listOf("3", "4"), ids(all[2], *all))
     }
 
+    @Test fun titlesLeaveOutPrefixes() {
+        assertEquals(listOf("Logo", "Logo", "Fwd: Re: Logo", "Logo"), listOf(title("Re: Fwd: Re: Logo", false), title("Fwd: Re: Logo", true), title("Fwd: Re: Logo", false), title("Logo", false)))
+    }
+
     @Test fun emptySubjectsStayAlone() = assertEquals(listOf("1"), ids(mail(1, "Re: "), mail(2, "Re: ")))
 
     @Test fun notesToMyselfBelongTogether() = assertEquals(listOf("1", "2"), ids(mail(1, "a", me, me), mail(2, "Re: a", me, me), mail(3, "Re: a")))

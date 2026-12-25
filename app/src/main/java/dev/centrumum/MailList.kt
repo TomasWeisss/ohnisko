@@ -72,8 +72,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -92,7 +95,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit) {
+fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onWrite: (Rect) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -162,10 +165,11 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit) {
     ) {
         Scaffold(floatingActionButton = {
             AnimatedVisibility(chosen.isEmpty(), enter = scaleIn(), exit = scaleOut()) {
+                var bounds by remember { mutableStateOf(Rect.Zero) }
                 FloatingActionButton(onClick = {
                     focus.clearFocus()
-                    vm.write()
-                }) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
+                    onWrite(bounds)
+                }, modifier = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() }) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
             }
         }, topBar = {
             Crossfade(chosen.isNotEmpty()) { selecting ->

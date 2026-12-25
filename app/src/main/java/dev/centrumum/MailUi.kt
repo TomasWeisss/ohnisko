@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -95,11 +96,16 @@ private fun Pages(state: MailState, vm: MailViewModel) {
     // Forgotten when signed out, so signing in again starts with the list.
     var settings by rememberSaveable { mutableStateOf(false) }
     var suspects by rememberSaveable { mutableStateOf(false) }
-    MailList(vm, state, onSettings = { settings = true })
+    // What the write button opened, and where the button was. Other mail to write rises from below.
+    var written by remember { mutableStateOf<Pair<Writing?, Rect>?>(null) }
+    MailList(vm, state, onSettings = { settings = true }, onWrite = { button ->
+        vm.write()
+        written = vm.writing to button
+    })
     Layer(state.takeIf { settings }, { settings = false }) { SettingsScreen(it, vm, onSuspects = { suspects = true }, onClose = { settings = false }) }
     Layer(state.takeIf { suspects }, { suspects = false }) { Suspects(it.caught, vm, onClose = { suspects = false }) }
     Layer(state.takeIf { it.open != null }, vm::close) { Reader(it.open!!, it, vm) }
-    Layer(vm.writing, vm::closeWriting, rises = true) { Composer(it, state, vm) }
+    Layer(vm.writing, vm::closeWriting, rises = true, button = { now -> written?.takeIf { it.first === now }?.second }) { Composer(it, state, vm) }
 }
 
 @Composable

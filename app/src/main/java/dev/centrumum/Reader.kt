@@ -92,7 +92,11 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             )
         },
         // Answering spam tells the sender that the address works.
-        bottomBar = { state.body?.takeIf { !state.isSpam(mail) }?.let { Answers(mail, it, state, vm) } },
+        bottomBar = {
+            // The newest mail of a conversation, whichever was opened.
+            val last = state.thread.lastOrNull() ?: mail
+            if (state.body != null && !state.isSpam(mail)) Answers(last, if (last.id == mail.id) state.body else state.newest, state, vm)
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // The first WebView takes long to start.
@@ -129,7 +133,7 @@ private fun pictures(mail: Mail, body: MailBody?, state: MailState, vm: MailView
     }
 }
 
-/** The mails of a conversation below each other. The buttons of the page are for [mail], which was opened. */
+/** The mails of a conversation below each other. The buttons at the top are for [mail], which was opened, those at the bottom for the newest. */
 @Composable
 private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     var all by rememberSaveable(mail.id) { mutableStateOf(false) }
@@ -243,10 +247,12 @@ private fun NoText(visible: Boolean, error: String?, onRetry: () -> Unit) = Anim
 }
 
 @Composable
-private fun Answers(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel) = Row(
+private fun Answers(mail: Mail, body: MailBody?, state: MailState, vm: MailViewModel) = Row(
     Modifier.appears().fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    val several = remember(mail, body) { replyTo(mail, body, state.email, all = true).recipients.size > replyTo(mail, body, state.email, all = false).recipients.size }
+    val several = remember(mail, body) {
+        body != null && replyTo(mail, body, state.email, all = true).recipients.size > replyTo(mail, body, state.email, all = false).recipients.size
+    }
     FilledTonalButton(onClick = { vm.reply(mail, body, all = false) }, modifier = Modifier.weight(1f)) { Text("Reply", maxLines = 1) }
     if (several) FilledTonalButton(onClick = { vm.reply(mail, body, all = true) }, modifier = Modifier.weight(1f)) { Text("Reply all", maxLines = 1) }
     FilledTonalButton(onClick = { vm.forward(mail, body) }, modifier = Modifier.weight(1f)) { Text("Forward", maxLines = 1) }

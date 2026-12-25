@@ -52,6 +52,8 @@ data class MailState(
     val conversations: Boolean = false,
     /** The conversation that [open] is part of, oldest first. */
     val thread: List<Mail> = emptyList(),
+    /** The text of the newest mail in [thread], which is the one to answer, once it's there. Null if that is [open]. */
+    val newest: MailBody? = null,
     /** The texts of the other mails in [thread] that are unfolded, and the [Mail.id]s of those on their way. */
     val bodies: Map<String, MailBody> = emptyMap(),
     val unfolding: Set<String> = emptySet(),
@@ -267,7 +269,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         if (_state.value.isIn(mail, DRAFTS)) return editDraft(mail)
         checker.dismiss(mail)
         reading?.cancel()
-        _state.update { it.copy(open = mail, body = null, bodyError = null, event = null, thread = emptyList(), bodies = emptyMap(), unfolding = emptySet()) }
+        _state.update { it.copy(open = mail, body = null, bodyError = null, event = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet()) }
         reading = viewModelScope.launch {
             try {
                 val others = if (settings.conversations) async { soon { conversation(mail) } } else null
@@ -280,6 +282,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                     api.markRead(listOf(mail.id), true)
                     change(mail.copy(seen = true))
                 }
+                // Without it, answering loads it.
+                thread.lastOrNull()?.takeIf { it.id != mail.id }?.let { last -> quietly { api.body(last.id).let { text -> _state.update { it.copy(newest = text) } } } }
                 // Without it the file is still among the attachments.
                 quietly { event(mail, body)?.let { event -> _state.update { it.copy(event = event) } } }
             } catch (e: CancellationException) {
@@ -353,12 +357,13 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun write() = compose { Draft() }
 
-    fun reply(mail: Mail, body: MailBody, all: Boolean) = compose {
+    /** Loads the [body] if it isn't there yet. */
+    fun reply(mail: Mail, body: MailBody?, all: Boolean) = compose {
         val references = if (settings.conversations) soon { references(api.head(mail.id)) } else null
-        replyTo(mail, body, settings.email, all).copy(references = references.orEmpty())
+        replyTo(mail, body ?: api.body(mail.id), settings.email, all).copy(references = references.orEmpty())
     }
 
-    fun forward(mail: Mail, body: MailBody) = compose { forward(mail, body, files(mail, body)) }
+    fun forward(mail: Mail, body: MailBody?) = compose { (body ?: api.body(mail.id)).let { forward(mail, it, files(mail, it)) } }
 
     fun continueDraft(kept: Kept) = compose(kept.id, kept.original) { kept.draft }
 
@@ -566,7 +571,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun close() {
         reading?.cancel()
-        _state.update { it.copy(open = null, body = null, bodyError = null, event = null, thread = emptyList(), bodies = emptyMap(), unfolding = emptySet()) }
+        _state.update { it.copy(open = null, body = null, bodyError = null, event = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet()) }
     }
 
     fun mark(mails: List<Mail>, read: Boolean) = run {

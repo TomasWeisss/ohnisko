@@ -39,10 +39,11 @@ private val BLOCK = Regex("<(/?)blockquote\\b[^>]*>", RegexOption.IGNORE_CASE)
 
 /**
  * Where the copy of the earlier mails starts in the text of [body], or null if there is none. Also null when in doubt: for forwarded
- * mail, when there is nothing before the copy, or when someone wrote below or between the lines of a marked one.
+ * mail that isn't an [answer], when there is nothing before the copy, or when someone wrote below or between the lines of a marked one.
  */
-internal fun quoteStart(subject: String, body: MailBody): Int? {
-    if (FORWARDED.containsMatchIn(subject)) return null
+internal fun quoteStart(subject: String, body: MailBody, answer: Boolean): Int? {
+    // Some people also answer with "Fwd:".
+    if (!answer && FORWARDED.containsMatchIn(subject)) return null
     val text = body.text
     val found = listOfNotNull(
         headerStart(text),

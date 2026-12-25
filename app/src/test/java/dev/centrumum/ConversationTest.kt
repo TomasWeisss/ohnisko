@@ -16,8 +16,8 @@ class ConversationTest {
 
     private fun ids(open: Mail, vararg found: Mail) = conversation(open, found.toList(), me.email).map { it.id }
 
-    private fun shown(text: String, html: Boolean = true, subject: String = "Re: x") =
-        quoteStart(subject, MailBody(html, text, emptyList(), emptyList()))?.let { text.take(it) }
+    private fun shown(text: String, html: Boolean = true, subject: String = "Re: x", answer: Boolean = false) =
+        quoteStart(subject, MailBody(html, text, emptyList(), emptyList()), answer)?.let { text.take(it) }
 
     @Test fun findsAnswersInBothDirections() {
         val first = mail(1, "Oběd")
@@ -61,6 +61,7 @@ class ConversationTest {
         assertEquals(null, shown("> a\nanswer\n> b\nanswer", html = false))
         assertEquals(null, shown("<p>&nbsp;</p>$header"))
         assertEquals(null, shown("<p>FYI</p>$header", subject = "Fwd: x"))
+        assertEquals("<p>FYI", shown("<p>FYI</p><p>$header", subject = "Fwd: x", answer = true))
         assertEquals(null, shown("<p>From: Prague. To: Brno.</p><blockquote>A poem</blockquote>"))
     }
 

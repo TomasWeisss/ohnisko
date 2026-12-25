@@ -92,7 +92,7 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             )
         },
         // Answering spam tells the sender that the address works.
-        bottomBar = { state.body?.takeIf { !state.isSpam(mail) }?.let { Answers(mail, it, state, vm, Modifier.navigationBarsPadding()) } },
+        bottomBar = { state.body?.takeIf { !state.isSpam(mail) }?.let { Answers(mail, it, state, vm) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // The first WebView takes long to start.
@@ -181,7 +181,6 @@ private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailSta
     if (body.quote != null) TextButton(onClick = { quote = !quote }, modifier = Modifier.padding(horizontal = 4.dp)) {
         Text(if (quote) "Hide earlier mails" else "•••", modifier = if (quote) Modifier else Modifier.semantics { contentDescription = "Show the copy of earlier mails" })
     }
-    if (!opened) Answers(mail, body, state, vm)
     HorizontalDivider()
 }
 
@@ -244,8 +243,8 @@ private fun NoText(visible: Boolean, error: String?, onRetry: () -> Unit) = Anim
 }
 
 @Composable
-private fun Answers(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel, modifier: Modifier = Modifier) = Row(
-    modifier.appears().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun Answers(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel) = Row(
+    Modifier.appears().fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     val several = remember(mail, body) { replyTo(mail, body, state.email, all = true).recipients.size > replyTo(mail, body, state.email, all = false).recipients.size }
     FilledTonalButton(onClick = { vm.reply(mail, body, all = false) }, modifier = Modifier.weight(1f)) { Text("Reply", maxLines = 1) }

@@ -271,9 +271,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         reading = viewModelScope.launch {
             try {
                 val others = if (settings.conversations) async { soon { conversation(mail) } } else null
-                val body = body(mail)
+                val loaded = api.body(mail.id)
                 // Together, or the text would jump when the others come.
                 val thread = others?.await().orEmpty()
+                val body = withQuote(mail, loaded, thread)
                 _state.update { it.copy(body = body, thread = thread) }
                 if (!mail.seen) {
                     api.markRead(listOf(mail.id), true)
@@ -290,9 +291,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun body(mail: Mail): MailBody {
-        val body = api.body(mail.id)
-        return if (settings.conversations) withContext(Dispatchers.Default) { body.copy(quote = quoteStart(mail.subject, body)) } else body
+    private suspend fun withQuote(mail: Mail, body: MailBody, thread: List<Mail>) = if (!settings.conversations) body else withContext(Dispatchers.Default) {
+        body.copy(quote = quoteStart(mail.subject, body, answer = thread.indexOfFirst { it.id == mail.id } > 0))
     }
 
     private suspend fun conversation(mail: Mail): List<Mail> {
@@ -316,7 +316,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(unfolding = it.unfolding + mail.id) }
         attempt {
             try {
-                val body = body(mail)
+                val body = withQuote(mail, api.body(mail.id), now.thread)
                 _state.update { if (it.open?.id == open) it.copy(bodies = it.bodies + (mail.id to body)) else it }
                 if (!mail.seen) {
                     api.markRead(listOf(mail.id), true)

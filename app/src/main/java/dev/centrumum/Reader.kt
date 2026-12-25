@@ -101,7 +101,9 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
         Column(Modifier.fillMaxSize().padding(padding)) {
             // The first WebView takes long to start.
             val body = state.body.takeIf { LocalSettled.current }
-            if (body != null && state.conversations && (state.thread.size > 1 || body.quote != null)) return@Column Conversation(mail, body, state, vm)
+            val several = state.conversations && (state.thread.size > 1 || body?.quote != null)
+            // A comment and the mail below it only scroll together there.
+            if (body != null && (several || !body.forwarded?.comment.isNullOrEmpty())) return@Column Conversation(mail, body, state, vm)
             val (pictures, setPictures) = pictures(mail, body, state, vm)
             if (state.conversations) Subject(mail)
             Header(mail, state.body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null)
@@ -110,7 +112,8 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                     // Spam would love to be in the calendar.
                     state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
                     if (pictures == false) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
-                    MailPage(body, pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
+                    body.forwarded?.let { ForwardedFrom(it) }
+                    MailPage(body.forwarded?.let { body.copy(text = it.text) } ?: body, pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
                 }
                 NoText(body == null, state.bodyError) { vm.open(mail) }
             }
@@ -141,7 +144,7 @@ private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailV
     val before = thread.indexOfFirst { it.id == mail.id }
     // Or the opened mail would start below the screen.
     val skipped = if (all || before <= 3) 0 else before - 2
-    Subject(mail)
+    if (state.conversations) Subject(mail)
     if (skipped > 0) {
         TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Show $skipped earlier mails") }
         HorizontalDivider()
@@ -180,7 +183,15 @@ private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailSta
     Header(mail, body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null, onFold = if (opened) null else ({ vm.unfold(mail) }))
     if (opened) state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
     if (pictures == false) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
-    val shown = remember(body, quote) { if (quote || body.quote == null) body else body.copy(text = body.text.take(body.quote)) }
+    val forwarded = body.forwarded
+    val shown = remember(body, quote) { if (forwarded != null) body.copy(text = forwarded.text) else if (quote || body.quote == null) body else body.copy(text = body.text.take(body.quote)) }
+    if (forwarded != null) {
+        if (forwarded.comment.isNotEmpty()) {
+            MailPage(body.copy(text = forwarded.comment), pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
+            HorizontalDivider()
+        }
+        ForwardedFrom(forwarded)
+    }
     MailPage(shown, pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
     if (body.quote != null) TextButton(onClick = { quote = !quote }, modifier = Modifier.padding(horizontal = 4.dp)) {
         Text(if (quote) "Hide earlier mails" else "•••", modifier = if (quote) Modifier else Modifier.semantics { contentDescription = "Show the copy of earlier mails" })
@@ -331,6 +342,40 @@ private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewMo
         }
         if (attachments.size > shown.size) Text("and ${attachments.size - shown.size} more", color = quiet, style = small, modifier = Modifier.appears().padding(start = 68.dp, top = 6.dp))
         HorizontalDivider(Modifier.appears().padding(top = 12.dp))
+    }
+}
+
+/** Who wrote the mail that was forwarded. Never with a logo, because whoever forwards it can claim anything. */
+@Composable
+private fun ForwardedFrom(mail: Forwarded) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val typography = MaterialTheme.typography
+    var details by rememberSaveable(mail) { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (details) 180f else 0f)
+    Column(Modifier.appears()) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(onClickLabel = if (details) "Hide details" else "Show details") { details = !details }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(mail.from, null)
+            Column(Modifier.weight(1f)) {
+                Text("Forwarded · ${mail.date}", color = quiet, style = typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(mail.from.label, style = typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (mail.from.name.isNotBlank() && mail.from.email.isNotEmpty()) SelectionContainer { Text(mail.from.email, color = quiet, style = typography.bodySmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+            }
+            Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp).rotate(turn))
+        }
+        if (details) SelectionContainer(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Detail("To", mail.to)
+                Detail("Cc", mail.cc)
+                Detail("Date", mail.date)
+                Detail("Subject", mail.subject)
+            }
+        }
+        HorizontalDivider()
     }
 }
 

@@ -53,7 +53,7 @@ fun kept(o: JSONObject) = Kept(
 
 // Only plain characters, so an address can never add headers to the mail.
 private const val LOCAL = "[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+"
-private val ADDRESS = Regex("$LOCAL@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z0-9-]{2,}")
+internal val ADDRESS = Regex("$LOCAL@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z0-9-]{2,}")
 
 fun isAddress(text: String) = ADDRESS.matches(text)
 

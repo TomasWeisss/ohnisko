@@ -1,5 +1,7 @@
 package dev.centrumum
 
+import java.text.Normalizer
+
 private val PREFIXES = Regex("^\\s*((re|odp|fwd?|aw|wg|sv)(\\[\\d+])?\\s*:\\s*)+", RegexOption.IGNORE_CASE)
 private val FORWARDED = Regex("^\\s*(fwd?|wg)\\s*:", RegexOption.IGNORE_CASE)
 
@@ -61,6 +63,91 @@ private fun headerStart(text: String): Int? {
     }?.range?.first ?: return null
     val start = maxOf(0, at - 1500)
     return start + (BEFORE.find(text.substring(start, at))?.range?.first ?: (at - start))
+}
+
+/** A mail inside another one, with the [comment] of who forwarded it. They could have written anything here, so it proves nothing about [from]. */
+data class Forwarded(val comment: String, val from: Person, val to: String, val cc: String, val date: String, val subject: String, val text: String)
+
+/** No standard says how to forward, but nearly all mail programs put these lines above the mail, in the language of who forwards. */
+private val LABELS = mapOf(
+    "from" to setOf("od", "from", "von"), "to" to setOf("komu", "to", "an"), "cc" to setOf("kopie", "kopia", "cc", "kopie (cc)"),
+    "date" to setOf("datum", "date", "sent", "odeslano", "odoslane", "gesendet"), "subject" to setOf("predmet", "subject", "betreff"),
+    "reply" to setOf("odpoved na", "reply-to", "antwort an"),
+).flatMap { (field, labels) -> labels.map { it to field } }.toMap()
+private val BREAK = Regex("<br\\b[^>]*>|</?(p|div|table|tr|li|blockquote|h\\d)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val NEWLINE = Regex("\n")
+/** Empty space after the lines. Leaves tags that open something, because they belong to the mail. */
+private val AFTER = Regex("(?:\\s|&nbsp;|&#160;|&gt;|>|<br\\b[^>]*>|</[a-z]+\\s*>)*+", RegexOption.IGNORE_CASE)
+/** Apple Mail and Mailmate have no line around it. */
+private val INTRO = Regex("(Begin forwarded message|Forwarded message|Začátek přeposílané zprávy)\\s?:(<[^<>]*>|\\s|&nbsp;)*+$", RegexOption.IGNORE_CASE)
+private val STYLES = Regex("<style\\b.*?</style\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val ACCENT = Regex("&([a-zA-Z])(acute|caron|uml|ring);")
+private val ACCENTS = mapOf("acute" to "\u0301", "caron" to "\u030C", "uml" to "\u0308", "ring" to "\u030A")
+
+/** The mail that [body] forwards, or null if there is none. With a comment before it, the [subject] has to say that it was forwarded. */
+internal fun forwarded(subject: String, body: MailBody): Forwarded? {
+    val text = body.text
+    val breaks = (if (body.html) BREAK else NEWLINE).findAll(text).map { it.range }.toList()
+    val lines = (listOf(0) + breaks.map { it.last + 1 }).zip(breaks.map { it.first } + text.length) { from, to -> from to to }
+    fun read(i: Int) = lines[i].let { (from, to) -> line(text.substring(from, to), body.html) }
+    for (first in lines.indices) {
+        if (field(read(first)) == null) continue
+        val fields = mutableMapOf<String, String>()
+        var last = ""
+        var end = 0
+        fun complete() = fields.keys.containsAll(listOf("from", "date", "subject"))
+        for (i in first until minOf(lines.size, first + 30)) {
+            val line = read(i)
+            val found = field(line)
+            if (found != null) {
+                if (found.first in fields) break
+                last = found.first
+                fields[last] = found.second
+            } else if (line.isEmpty()) {
+                if (complete()) break else continue
+            } else {
+                // The rest of a long line.
+                if (complete() && (i == lines.lastIndex || field(read(i + 1)) == null)) break
+                fields[last] = "${fields[last]} $line".trim()
+            }
+            end = lines[i].second
+        }
+        if (!complete()) continue
+        val from = fields.getValue("from")
+        val email = ADDRESS.find(from)?.value.orEmpty()
+        val name = from.replace(Regex("[<\\[(].*"), "").trim(' ', '"', '\'').takeIf { !it.equals(email, ignoreCase = true) }.orEmpty()
+        if (name.isEmpty() && email.isEmpty()) return null
+        val above = text.take(lines[first].first)
+        // Both parts need them.
+        val styles = if (body.html) STYLES.findAll(above).joinToString("") { it.value } else ""
+        var before = if (body.html) above.replace(STYLES, "") else above
+        repeat(2) { before = before.dropEmptyEnd().replace(INTRO, "") }
+        val comment = if (isBlank(before)) "" else styles + before
+        if (comment.isNotEmpty() && !FORWARDED.containsMatchIn(subject)) return null
+        val rest = AFTER.matchAt(text, end)?.range?.last?.plus(1) ?: end
+        return Forwarded(
+            comment, Person(name, email.lowercase()), fields["to"].orEmpty(), fields["cc"].orEmpty(), fields.getValue("date"), fields.getValue("subject"),
+            styles + text.substring(rest),
+        )
+    }
+    return null
+}
+
+private fun String.dropEmptyEnd(): String {
+    val start = maxOf(0, length - 1500)
+    return BEFORE.find(substring(start))?.let { take(start + it.range.first) } ?: this
+}
+
+/** What is visible of a line, without the ">" of quotes. */
+private fun line(raw: String, html: Boolean): String {
+    val text = if (html) unescape(raw.replace(TAG, " ").replace(ACCENT) { it.groupValues[1] + ACCENTS[it.groupValues[2]] }) else raw
+    return Normalizer.normalize(text, Normalizer.Form.NFC).replace(Regex("[\\s\u00a0]+"), " ").trimStart('>', ' ').trimEnd()
+}
+
+private fun field(line: String): Pair<String, String>? {
+    val colon = line.indexOf(':')
+    if (colon !in 2..15) return null
+    return LABELS[plain(line.take(colon)).trim(' ', '*')]?.let { it to line.drop(colon + 1).trim(' ', '*') }
 }
 
 /** Whether everything after [start] is in blockquotes, apart from the line that says who wrote it. */

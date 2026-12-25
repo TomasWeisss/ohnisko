@@ -298,8 +298,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun withQuote(mail: Mail, body: MailBody, thread: List<Mail>) = if (!settings.conversations) body else withContext(Dispatchers.Default) {
-        body.copy(quote = quoteStart(mail.subject, body, answer = thread.indexOfFirst { it.id == mail.id } > 0))
+    private suspend fun withQuote(mail: Mail, body: MailBody, thread: List<Mail>) = withContext(Dispatchers.Default) {
+        val quote = if (settings.conversations) quoteStart(mail.subject, body, answer = thread.indexOfFirst { it.id == mail.id } > 0) else null
+        // Spam could use it to look like it comes from someone else.
+        body.copy(quote = quote, forwarded = if (quote != null || _state.value.isSuspect(mail)) null else forwarded(mail.subject, body))
     }
 
     private suspend fun conversation(mail: Mail): List<Mail> {

@@ -65,6 +65,36 @@ class ConversationTest {
         assertEquals(null, shown("<p>From: Prague. To: Brno.</p><blockquote>A poem</blockquote>"))
     }
 
+    private fun forward(text: String, html: Boolean = true, subject: String = "Fwd: x") = forwarded(subject, MailBody(html, text, emptyList(), emptyList()))
+
+    @Test fun findsForwardedMail() {
+        val table = "<table bgcolor=\"blue\"><tr><td>old</td></tr></table>"
+        val centrum = "<p>______ Původn&iacute; zpr&aacute;va: ______<br />\n&gt; Od: \"Jana Nov&aacute;kov&aacute;\" &lt;Jana@example.com&gt;<br />\n&gt; Komu: me<br />\n" +
+            "&gt; Datum: 02.07.2026 14:20<br />\n&gt; P&#345;edm&#283;t: Kon&#269;&iacute;: x<br />\n&gt;</p>$table"
+        val jana = Person("Jana Nováková", "jana@example.com")
+        assertEquals(Forwarded("", jana, "me", "", "02.07.2026 14:20", "Končí: x", table), forward("<p>&nbsp;</p>$centrum"))
+        assertEquals("<p>FYI", forward("<p>FYI</p>$centrum")!!.comment)
+
+        val gmail = forward("<div dir=\"ltr\">Hi<br><br><div class=\"gmail_quote\"><div class=\"gmail_attr\">---------- Forwarded message ---------<br>From: <strong>Jana Nováková</strong> <span>&lt;<a href=\"mailto:j\">jana@example.com</a>&gt;</span><br>" +
+            "Date: Mon, 2 Jul 2026 at 14:20<br>Subject: x<br>To:  &lt;<a>me@x.cz</a>&gt;<br></div><br><br>$table</div></div>")!!
+        assertEquals(listOf(jana, "<div dir=\"ltr\">Hi", "$table</div></div>"), listOf(gmail.from, gmail.comment, gmail.text))
+        val thunderbird = forward("<style>a{}</style><p>-------- Přeposlaná zpráva --------</p><table><tbody><tr><th>Předmět: </th><td>x</td></tr><tr><th>Datum: </th><td>1</td></tr><tr><th>Od: </th><td>Jana Nováková &lt;jana@example.com&gt;</td></tr></tbody></table><br>$table")!!
+        assertEquals(listOf(jana, "", "<style>a{}</style>$table"), listOf(thunderbird.from, thunderbird.comment, thunderbird.text))
+        val outlook = forward("<div><b>From:</b> Jana Nováková<br><b>Sent:</b> Monday<br><b>To:</b> a; b<br><b>Subject:</b> x</div><div>old</div>")!!
+        assertEquals(listOf(Person("Jana Nováková", ""), "a; b", "<div>old</div>"), listOf(outlook.from, outlook.to, outlook.text))
+        val apple = forward("Hi\n\nBegin forwarded message:\n\nFrom: Jana Nováková <jana@example.com>\nSubject: a long\nsubject\nDate: 1\nTo: me\n\nold\nFrom: b", html = false)!!
+        assertEquals(listOf("Hi", jana, "a long subject", "old\nFrom: b"), listOf(apple.comment, apple.from, apple.subject, apple.text))
+    }
+
+    @Test fun leavesOtherMailAlone() {
+        assertEquals(null, forward("<p>From: Prague</p><p>To: Brno</p><p>Date: Monday</p>"))
+        // An answer with a copy below it.
+        assertEquals(null, forward("<p>Hi</p><p>$header", subject = "Re: x"))
+        val start = System.nanoTime()
+        forward("From: a<br>".repeat(20_000) + "<".repeat(5000))
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 3000)
+    }
+
     @Test fun longLinesAreQuick() {
         val start = System.nanoTime()
         shown("Hi " + "_".repeat(1400) + "x" + "<br>".repeat(20) + header + "From: ".repeat(2000))

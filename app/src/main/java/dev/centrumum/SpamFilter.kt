@@ -147,7 +147,9 @@ private val GIBBERISH = Regex("(?<!\\S)[a-zA-Z0-9]{60,}")
 /** Repeated spam often only changes numbers, so they are left out. */
 internal fun subjectKey(subject: String) = split(subject).toSet()
 
-/** Lowercase words without accents. NFKD also turns letters like 𝐁 back into B. */
-private fun split(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD).replace(MARKS, "").lowercase()
+/** Lowercase without accents. NFKD also turns letters like 𝐁 back into B. */
+internal fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD).replace(MARKS, "").lowercase()
+
+private fun split(text: String) = plain(text)
     .replace('\u0251', 'a').replace(Regex("(?<=\\p{L})0|0(?=\\p{L})"), "o")
     .split(Regex("[^\\p{L}]+")).filter { it.length in 3..30 }

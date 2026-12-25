@@ -25,6 +25,13 @@ class DraftTest {
         assertEquals(emptyList<String>() to "Jana No", takeAddresses("Jana No"))
     }
 
+    @Test fun findsPeopleWithoutAccents() {
+        val tomas = Person("Tomáš Weiss", "tw@example.com")
+        for (typed in listOf("Tomas", "tomáš w", "weiss", "TW@")) assertTrue(typed, tomas.matches(typed))
+        assertTrue(Person("Tomas Weiss", "").matches("Tomáš"))
+        assertFalse(tomas.matches("omas"))
+    }
+
     @Test fun repliesToTheRightPeople() {
         assertEquals(listOf(Recipient(jana)), replyTo(mail, body, me.email, all = false).recipients)
         assertEquals(listOf(Recipient(jana), Recipient(petr, Kind.CC)), replyTo(mail, body, me.email, all = true).recipients)

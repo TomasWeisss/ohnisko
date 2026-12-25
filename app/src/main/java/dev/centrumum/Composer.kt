@@ -102,8 +102,7 @@ private fun Page(now: Writing, state: MailState, vm: MailViewModel) {
     val text = remember { FocusRequester() }
     LaunchedEffect(Unit) { (if (draft.recipients.isEmpty()) people else text).requestFocus() }
     val matches = if (now.typed.isBlank()) emptyList() else vm.people.filter { person ->
-        draft.recipients.none { it.person.email == person.email } &&
-            (person.email.startsWith(now.typed.trim(), ignoreCase = true) || " ${person.name}".contains(" ${now.typed.trim()}", ignoreCase = true))
+        draft.recipients.none { it.person.email == person.email } && person.matches(now.typed)
     }.take(6)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())

@@ -5,6 +5,9 @@ import org.json.JSONObject
 
 data class Person(val name: String, val email: String) {
     val label get() = name.ifBlank { email }.ifBlank { "Unknown sender" }
+
+    /** Whether the address or a word of the name starts with [typed]. Accents don't matter, so Tomas finds Tomáš. */
+    fun matches(typed: String) = plain(typed.trim()).let { plain(email).startsWith(it) || " $it" in " ${plain(name)}" }
 }
 
 data class Folder(val id: String, val name: String, val unread: Int, val system: String, val level: Int)

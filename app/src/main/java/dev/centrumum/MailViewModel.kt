@@ -1,6 +1,7 @@
 package dev.centrumum
 
 import android.app.Application
+import android.icu.util.TimeZone
 import android.net.Uri
 import android.text.Html
 import android.util.Log
@@ -42,6 +43,8 @@ data class MailState(
     val open: Mail? = null,
     val body: MailBody? = null,
     val bodyError: String? = null,
+    /** What [open] invites to. */
+    val event: Event? = null,
     val message: String? = null,
     /** The [Attachment.id]s on their way, and the last one that arrived. */
     val downloading: Set<String> = emptySet(),
@@ -246,7 +249,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         if (_state.value.isIn(mail, DRAFTS)) return editDraft(mail)
         checker.dismiss(mail)
         reading?.cancel()
-        _state.update { it.copy(open = mail, body = null, bodyError = null) }
+        _state.update { it.copy(open = mail, body = null, bodyError = null, event = null) }
         reading = viewModelScope.launch {
             try {
                 val body = api.body(mail.id)
@@ -255,6 +258,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                     api.markRead(listOf(mail.id), true)
                     change(mail.copy(seen = true))
                 }
+                // Without it the file is still among the attachments.
+                quietly { event(mail, body)?.let { event -> _state.update { it.copy(event = event) } } }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -262,6 +267,12 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(bodyError = e.message ?: "Couldn't load this mail") }
             }
         }
+    }
+
+    private suspend fun event(mail: Mail, body: MailBody): Event? {
+        val file = body.attachments.firstOrNull { it.calendar && it.size < 1_000_000 } ?: return null
+        val ics = api.attachment(mail.id, file.id) { it.readBytes().decodeToString() }
+        return withContext(Dispatchers.Default) { event(ics) { TimeZone.getIDForWindowsID(it, null) } }
     }
 
     fun write() = compose { Draft() }
@@ -476,7 +487,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun close() {
         reading?.cancel()
-        _state.update { it.copy(open = null, body = null, bodyError = null) }
+        _state.update { it.copy(open = null, body = null, bodyError = null, event = null) }
     }
 
     fun mark(mails: List<Mail>, read: Boolean) = run {

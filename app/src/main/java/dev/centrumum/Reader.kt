@@ -1,8 +1,11 @@
 package dev.centrumum
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.CalendarContract
 import android.text.format.DateUtils
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -36,6 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -60,6 +64,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
+import java.util.Formatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +105,8 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             Header(mail, state, vm, onHidePictures = if (canChoose && pictures) ({ setPictures(false) }) else null)
             Box(Modifier.fillMaxSize()) {
                 if (body != null) Column {
+                    // Spam would love to be in the calendar.
+                    state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
                     if (canChoose && !pictures) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
                     MailPage(body, pictures, vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
                 }
@@ -107,6 +115,52 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
         }
     }
 }
+
+@Composable
+private fun Invitation(event: Event, subject: String) = Surface(
+    Modifier.appears().fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer,
+) {
+    val context = LocalContext.current
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val title = event.title.ifBlank { subject }
+    var problem by remember(event) { mutableStateOf<String?>(null) }
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(painterResource(R.drawable.ic_event), contentDescription = "Invitation", tint = quiet, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(eventTime(context, event), style = MaterialTheme.typography.bodyMedium)
+            if (event.repeats.isNotEmpty()) Text("Repeats", color = quiet, style = MaterialTheme.typography.bodySmall)
+            if (event.place.isNotEmpty()) Text(event.place, color = quiet, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (event.cancelled) Text("Cancelled", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
+            // In an unknown time zone it would end up at the wrong time.
+            else if (event.strangeZone == null) FilledTonalButton(
+                onClick = { try { context.startActivity(addEvent(event, title)) } catch (_: ActivityNotFoundException) { problem = "There is no calendar app on this phone" } },
+                modifier = Modifier.padding(top = 4.dp),
+            ) { Text("Add to calendar") }
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+private fun eventTime(context: Context, event: Event): String {
+    val day = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL
+    val utc = event.allDay || event.strangeZone != null
+    // A whole day ends at the next midnight, which would show as one day more.
+    val end = if (event.allDay) event.end - 1 else event.end
+    val range = Formatter(Locale.getDefault())
+    DateUtils.formatDateRange(context, range, event.start, end, if (event.allDay) day else day or DateUtils.FORMAT_SHOW_TIME, if (utc) "UTC" else null)
+    return if (event.strangeZone == null) "$range" else "$range (${event.strangeZone})"
+}
+
+/** Opens the calendar app with everything filled in. Only the user saves it there, so this needs no permission. */
+private fun addEvent(event: Event, title: String) = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+    .putExtra(CalendarContract.Events.TITLE, title)
+    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.start)
+    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
+    .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, event.allDay)
+    .putExtra(CalendarContract.Events.EVENT_LOCATION, event.place)
+    .putExtra(CalendarContract.Events.DESCRIPTION, event.notes)
+    .apply { if (event.repeats.isNotEmpty()) putExtra(CalendarContract.Events.RRULE, event.repeats) }
 
 /** Fades out over the mail, because fading in a WebView is slow. */
 @Composable

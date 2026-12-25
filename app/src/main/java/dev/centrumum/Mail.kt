@@ -49,7 +49,7 @@ data class Mail(
 data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<Attachment>, val bcc: List<Person> = emptyList())
 
 /** [size] is in bytes, or 0 if unknown. */
-data class Attachment(val id: String, val name: String, val size: Long)
+data class Attachment(val id: String, val name: String, val size: Long, val calendar: Boolean = false)
 
 /** Centrum's names for its own folders. */
 const val INBOX = "inbox"
@@ -99,7 +99,12 @@ fun mailBody(o: JSONObject) = MailBody(
     cc = o.persons("cc"),
     bcc = o.persons("bcc"),
     attachments = o.optJSONArray("att").objects()
-        .map { Attachment(it.text("id"), plainName(it.text("filename").ifEmpty { it.text("name") }), it.text("size").toLongOrNull() ?: 0) }.filter { it.name.isNotEmpty() },
+        .map {
+            val calendar = it.text("type").startsWith("text/calendar", ignoreCase = true)
+            // Invitations often come without a name.
+            val name = plainName(it.text("filename").ifEmpty { it.text("name") }).ifEmpty { if (calendar) "invite.ics" else "" }
+            Attachment(it.text("id"), name, it.text("size").toLongOrNull() ?: 0, calendar || name.endsWith(".ics", ignoreCase = true))
+        }.filter { it.name.isNotEmpty() },
 )
 
 /** Centrum sends file names escaped for a web page, such as "gibby\&#039;s guide.pdf". */

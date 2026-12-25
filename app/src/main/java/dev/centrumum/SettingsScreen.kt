@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,12 +49,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-/** All settings. The suspects have a page of their own, because there can be many. */
+/** All settings. The [Suspects] have a page of their own, because there can be many. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
+fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, onClose: () -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
-    var suspects by rememberSaveable { mutableStateOf(false) }
     Page("Settings", onClose) {
         item {
             Heading("Spam filter")
@@ -67,7 +65,7 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
                     1 -> "1 mail in your inbox"
                     else -> "$count mails in your inbox"
                 },
-                Modifier.clip(shapes.shape).clickable { suspects = true },
+                Modifier.clip(shapes.shape).clickable(onClick = onSuspects),
             ) { Icon(painterResource(R.drawable.ic_next), contentDescription = null) }
             Gap {
                 SwitchRow(
@@ -109,7 +107,6 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
             Note("Centrumum ${BuildConfig.VERSION_NAME}")
         }
     }
-    if (suspects) Suspects(state.caught, vm) { suspects = false }
     if (signingOut) Confirm("Sign out?", "This also deletes your drafts and what the filter learned on this phone. Your other mail stays on Centrum.", "Sign out", { signingOut = false }) {
         onClose()
         vm.signOut()
@@ -118,7 +115,7 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Suspects(suspects: List<Caught>, vm: MailViewModel, onClose: () -> Unit) {
+fun Suspects(suspects: List<Caught>, vm: MailViewModel, onClose: () -> Unit) {
     var marking by remember { mutableStateOf(false) }
     Page("Suspected spam", onClose) {
         item(key = "about") {

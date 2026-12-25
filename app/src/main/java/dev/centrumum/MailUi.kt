@@ -129,6 +129,13 @@ fun MailUi(vm: MailViewModel) {
             vm.savedShown()
         }
     }
+    LaunchedEffect(vm.outgoing) {
+        if (vm.outgoing == null) return@LaunchedEffect
+        // Another message would use up the time to undo.
+        snackbar.currentSnackbarData?.dismiss()
+        // Goes away by itself once the mail is on its way.
+        if (snackbar.showSnackbar("Sending…", actionLabel = "Undo", duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed) vm.undoSend()
+    }
     LaunchedEffect(vm.discarded) {
         if (vm.discarded == null) return@LaunchedEffect
         val tapped = snackbar.showSnackbar("Draft discarded", actionLabel = "Undo", duration = SnackbarDuration.Long)

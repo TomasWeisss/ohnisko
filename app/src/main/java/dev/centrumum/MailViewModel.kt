@@ -4,19 +4,24 @@ import android.app.Application
 import android.net.Uri
 import android.text.Html
 import android.util.Log
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 data class MailState(
@@ -77,10 +82,15 @@ class Writing(val id: String, val original: String?) {
     /** An address that isn't finished yet. */
     var typed by mutableStateOf("")
     var ready by mutableStateOf(false)
-    /** Being sent. */
-    var busy by mutableStateOf(false)
     /** What is stored, or what there was at the start. */
     var saved = draft
+}
+
+/** A sent mail that waits a moment, so that it can still be taken back. */
+class Outgoing(val writing: Writing) {
+    /** Ends the wait. */
+    val go = CompletableDeferred<Unit>()
+    var job: Job? = null
 }
 
 class MailViewModel(private val app: Application) : AndroidViewModel(app) {
@@ -96,6 +106,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private var extras: Job? = null
     var writing by mutableStateOf<Writing?>(null)
         private set
+    var outgoing by mutableStateOf<Outgoing?>(null)
+        private set
+    /** The [Kept.id]s on their way out. They stay stored until Centrum has them, but aren't shown as drafts. */
+    private val sending = mutableSetOf<String>()
     /** The drafts on this phone. */
     var drafts by mutableStateOf(emptyList<Kept>())
         private set
@@ -327,27 +341,61 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun send() {
-        val now = writing?.takeIf { it.ready && !it.busy } ?: return
+        val now = writing?.takeIf { it.ready } ?: return
         val problem = if (!finishTyping()) "“${now.typed.trim()}” isn't an email address" else if (now.draft.recipients.isEmpty()) "Add who it is for first" else null
         if (problem != null) return _state.update { it.copy(message = problem) }
-        now.busy = true
-        attempt {
+        // Only one can be taken back at a time.
+        sendNow()
+        val out = Outgoing(now)
+        outgoing = out
+        writing = null
+        // Not tied to the screen, so closing the app doesn't stop it.
+        out.job = attempt((app as App).scope) {
+            sending += now.id
+            var sent = false
             try {
+                keep(now)
+                withTimeoutOrNull(undoTime()) { out.go.await() }
+                if (outgoing === out) outgoing = null
                 api.send(me(), now.draft)
+                sent = true
+                removeDraft(now.id)
+                _state.update { it.copy(message = "Sent") }
+                now.original?.let { quietly { trash(it) } }
+                if (_state.value.folder?.system in setOf(SENT, DRAFTS)) refresh()
+            } catch (e: Exception) {
+                if (outgoing === out) outgoing = null
+                // Back to the text, unless something else is being written. Then it is in the drafts.
+                if (!sent && e !is CancellationException && writing == null) writing = now
+                throw e
             } finally {
-                now.busy = false
+                sending -= now.id
+                withContext(NonCancellable) { showDrafts() }
             }
-            writing = null
-            _state.update { it.copy(message = "Sent") }
-            removeDraft(now.id)
-            now.original?.let { quietly { trash(it) } }
-            if (_state.value.folder?.system in setOf(SENT, DRAFTS)) refresh()
         }
     }
 
+    /** Doesn't wait any longer, for example because the user leaves the app. */
+    fun sendNow() {
+        outgoing?.go?.complete(Unit)
+        outgoing = null
+    }
+
+    fun undoSend() {
+        val out = outgoing ?: return
+        outgoing = null
+        out.job?.cancel()
+        // Saves what was started since.
+        closeWriting()
+        writing = out.writing
+    }
+
+    /** Longer for people who set in Android that they need more time. */
+    private fun undoTime() = app.getSystemService(AccessibilityManager::class.java)
+        .getRecommendedTimeoutMillis(UNDO_TIME, AccessibilityManager.FLAG_CONTENT_CONTROLS or AccessibilityManager.FLAG_CONTENT_TEXT).toLong()
+
     fun closeWriting() {
         val now = writing ?: return
-        if (now.busy) return
         if (now.ready) finishTyping()
         preparing?.cancel()
         writing = null
@@ -364,7 +412,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun discardDraft() {
-        val now = writing?.takeIf { it.ready && !it.busy } ?: return
+        val now = writing?.takeIf { it.ready } ?: return
         writing = null
         attempt {
             removeDraft(now.id)
@@ -401,7 +449,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         showDrafts()
     }
 
-    private suspend fun showDrafts() { drafts = withContext(Dispatchers.IO) { settings.drafts } }
+    private suspend fun showDrafts() { drafts = withContext(Dispatchers.IO) { settings.drafts }.filter { it.id !in sending } }
 
     private suspend fun trash(id: String) = api.move(listOf(id), (_state.value.folders.firstOrNull { it.system == TRASH } ?: error("There is no trash folder")).id)
 
@@ -416,6 +464,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun forgetWriting() {
         preparing?.cancel()
+        outgoing?.job?.cancel()
+        outgoing = null
         writing = null
         people = emptyList()
         drafts = emptyList()
@@ -550,7 +600,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Stays on the main thread. */
-    private fun attempt(work: suspend () -> Unit): Job = viewModelScope.launch {
+    private fun attempt(scope: CoroutineScope = viewModelScope, work: suspend () -> Unit): Job = scope.launch {
         try {
             work()
         } catch (e: CancellationException) {
@@ -576,5 +626,9 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             else -> e.message ?: "Something went wrong"
         }
         _state.update { it.copy(message = text, signedIn = settings.signedIn) }
+    }
+
+    private companion object {
+        const val UNDO_TIME = 5_000
     }
 }

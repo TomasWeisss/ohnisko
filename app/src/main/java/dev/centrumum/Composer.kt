@@ -77,12 +77,12 @@ fun Composer(now: Writing, state: MailState, vm: MailViewModel) {
                     title = {},
                     navigationIcon = { SmallIcon(R.drawable.ic_back, "Save and close", vm::closeWriting) },
                     actions = {
-                        if (now.ready && !now.busy) {
+                        if (now.ready) {
                             SmallIcon(R.drawable.ic_delete_outline, "Discard", vm::discardDraft)
                             SmallIcon(R.drawable.ic_attachment, "Attach files") { picker.launch(arrayOf("*/*")) }
                         }
-                        Button(onClick = vm::send, enabled = now.ready && !now.busy, modifier = Modifier.padding(start = 8.dp, end = 12.dp)) {
-                            if (now.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Send")
+                        Button(onClick = vm::send, enabled = now.ready, modifier = Modifier.padding(start = 8.dp, end = 12.dp)) {
+                            Text("Send")
                         }
                     },
                 )
@@ -108,7 +108,7 @@ private fun Page(now: Writing, state: MailState, vm: MailViewModel) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             // A tap on the empty part of the page continues the text.
-            .pointerInput(now) { detectTapGestures { if (!now.busy) text.requestFocus() } }
+            .pointerInput(now) { detectTapGestures { text.requestFocus() } }
             .padding(bottom = 24.dp),
     ) {
         Recipients(now, vm, people)
@@ -131,22 +131,22 @@ private fun Page(now: Writing, state: MailState, vm: MailViewModel) {
             }
         }
         Field(
-            draft.subject, { now.draft = now.draft.copy(subject = it.replace('\n', ' ')) }, "Subject", MaterialTheme.typography.titleLarge, !now.busy,
+            draft.subject, { now.draft = now.draft.copy(subject = it.replace('\n', ' ')) }, "Subject", MaterialTheme.typography.titleLarge,
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
             KeyboardActions(onNext = { text.requestFocus() }),
         )
         draft.files.forEach { file ->
-            Extra(R.drawable.ic_attachment, file.name, fileSize(file.data.size.toLong()), "Remove ${file.name}", !now.busy) {
+            Extra(R.drawable.ic_attachment, file.name, fileSize(file.data.size.toLong()), "Remove ${file.name}") {
                 now.draft = now.draft.copy(files = now.draft.files - file)
             }
         }
         Field(
-            draft.text, { now.draft = now.draft.copy(text = it) }, "Write something", MaterialTheme.typography.bodyLarge, !now.busy,
+            draft.text, { now.draft = now.draft.copy(text = it) }, "Write something", MaterialTheme.typography.bodyLarge,
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 160.dp).focusRequester(text),
             KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
-        if (draft.quote.isNotEmpty()) Extra(R.drawable.ic_mail_outline, "Earlier mail included", "", "Leave out the earlier mail", !now.busy) {
+        if (draft.quote.isNotEmpty()) Extra(R.drawable.ic_mail_outline, "Earlier mail included", "", "Leave out the earlier mail") {
             now.draft = now.draft.copy(quote = "")
         }
     }
@@ -166,7 +166,7 @@ private fun Recipients(now: Writing, vm: MailViewModel, focus: FocusRequester) {
             var open by remember(recipient.person.email) { mutableStateOf(false) }
             Box {
                 InputChip(
-                    selected = false, onClick = { open = true }, enabled = !now.busy,
+                    selected = false, onClick = { open = true },
                     label = { Text(recipient.person.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp)) },
                     leadingIcon = if (recipient.kind == Kind.TO) null else ({ Text(recipient.kind.label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium) }),
                 )
@@ -204,7 +204,7 @@ private fun Recipients(now: Writing, vm: MailViewModel, focus: FocusRequester) {
                     now.typed = rest
                 }
             },
-            if (recipients.isEmpty()) "Name or email" else "", MaterialTheme.typography.bodyLarge, !now.busy,
+            if (recipients.isEmpty()) "Name or email" else "", MaterialTheme.typography.bodyLarge,
             // Small while not in use, or it would leave an empty line under the people.
             Modifier.widthIn(min = if (focused || recipients.isEmpty()) 120.dp else 40.dp).weight(1f).padding(vertical = 12.dp).focusRequester(focus)
                 .semantics { contentDescription = "Recipients" }
@@ -225,10 +225,10 @@ private fun Recipients(now: Writing, vm: MailViewModel, focus: FocusRequester) {
 /** A field without a box, so the page stays calm. */
 @Composable
 private fun Field(
-    text: String, onType: (String) -> Unit, hint: String, style: TextStyle, enabled: Boolean, modifier: Modifier,
+    text: String, onType: (String) -> Unit, hint: String, style: TextStyle, modifier: Modifier,
     options: KeyboardOptions, actions: KeyboardActions = KeyboardActions.Default,
 ) = BasicTextField(
-    text, onType, modifier, enabled = enabled, textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+    text, onType, modifier, textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
     keyboardOptions = options, keyboardActions = actions, cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
     decorationBox = { field ->
         Box {
@@ -240,12 +240,12 @@ private fun Field(
 
 /** Something that goes along with the text. */
 @Composable
-private fun Extra(icon: Int, name: String, detail: String, remove: String, enabled: Boolean, onRemove: () -> Unit) {
+private fun Extra(icon: Int, name: String, detail: String, remove: String, onRemove: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), contentDescription = null, tint = quiet, modifier = Modifier.size(16.dp))
         Text(name, color = quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
         if (detail.isNotEmpty()) Text(detail, color = quiet, style = MaterialTheme.typography.bodySmall)
-        SmallIcon(R.drawable.ic_close, remove) { if (enabled) onRemove() }
+        SmallIcon(R.drawable.ic_close, remove, onRemove)
     }
 }

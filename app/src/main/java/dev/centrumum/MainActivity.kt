@@ -23,6 +23,12 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Android may end the app any time from here, so a sent mail stops waiting for an undo.
+        if (!isChangingConfigurations) viewModel.sendNow()
+    }
+
     private fun openFrom(intent: Intent) {
         val json = intent.getStringExtra(Checker.OPEN_MAIL) ?: return
         val mail = runCatching { mail(JSONObject(json)) }.getOrNull() ?: return

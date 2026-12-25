@@ -423,6 +423,26 @@ private fun DrawerItem(
     )
 }
 
+/** The logo of [person], or their first letter. No [logos] means none may be shown. */
+@Composable
+fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val domain = if (logos == null) null else logoDomain(person.email)
+    val logo by produceState<Logo?>(null, logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(if (checked) colors.primary else logo?.background ?: if (strong) colors.primaryContainer else colors.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
+        else logo?.let {
+            Image(it.image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.requiredSize(40.dp * it.width, 40.dp * it.height))
+        } ?: Text(
+            person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
+            color = if (strong) colors.onPrimaryContainer else colors.onSurfaceVariant, style = MaterialTheme.typography.titleMedium,
+        )
+    }
+}
+
 /** [selected] is null while nothing is being selected. With a [note] it is part of a card, so unread mail gets no background. */
 @Composable
 fun MailRow(
@@ -431,8 +451,6 @@ fun MailRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val person = if (toMe) mail.from else mail.to.firstOrNull() ?: mail.from
-    val domain = if (logos == null) null else logoDomain(person.email)
-    val logo by produceState<Logo?>(null, logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
     val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
     Row(
         modifier.fillMaxWidth().background(if (selected == true) colors.secondaryContainer else if (mail.seen || note != null) Color.Transparent else ORANGE.copy(alpha = 0.08f))
@@ -443,18 +461,7 @@ fun MailRow(
             }.padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (selected == true) colors.primary else logo?.background ?: if (mail.seen) colors.surfaceContainerHighest else colors.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected == true) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
-            else logo?.let {
-                Image(it.image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.requiredSize(40.dp * it.width, 40.dp * it.height))
-            } ?: Text(
-                person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
-                color = if (mail.seen) colors.onSurfaceVariant else colors.onPrimaryContainer, style = MaterialTheme.typography.titleMedium,
-            )
-        }
+        Avatar(person, logos, strong = !mail.seen, checked = selected == true)
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

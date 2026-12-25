@@ -7,16 +7,24 @@ import android.text.format.DateUtils
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,8 +38,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.htmlEncode
@@ -41,7 +53,6 @@ import androidx.core.text.htmlEncode
 fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
     var once by rememberSaveable(mail.id) { mutableStateOf(false) }
     val pictures = once || state.showsPictures(mail)
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     PredictiveBack(vm::close) { modifier ->
         Scaffold(
             modifier,
@@ -60,34 +71,19 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                SelectionContainer(Modifier.padding(horizontal = 16.dp)) {
-                    Column {
-                        Text(mail.subject.ifBlank { "(no subject)" }, style = MaterialTheme.typography.titleLarge)
-                        // The address is always shown, because spam can choose any name.
-                        Text(mail.from.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                        if (mail.from.name.isNotBlank()) Text(mail.from.email, color = quiet, style = MaterialTheme.typography.bodySmall)
-                        val to = (mail.to + state.body?.cc.orEmpty()).joinToString { it.label }
-                        val time = DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
-                        Text(if (to.isEmpty()) time else "To $to, $time", color = quiet, style = MaterialTheme.typography.bodySmall)
-                        state.labelsOf(mail).takeIf { it.isNotEmpty() }?.let { labels ->
-                            Text("Labels: " + labels.joinToString { it.name }, color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-                        }
-                        state.body?.attachments?.takeIf { it.isNotEmpty() }?.let {
-                            Text("Attachments: " + it.joinToString(), color = quiet, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
-                }
                 val body = state.body
+                val setPictures = { on: Boolean ->
+                    if (state.canRemember(mail)) {
+                        once = false
+                        vm.setPictures(mail, on)
+                    } else once = on
+                }
+                // Nothing to choose when the setting already shows them.
+                val canChoose = body != null && body.html && !(state.allPictures && !state.isSuspect(mail)) && PICTURE.containsMatchIn(body.text)
+                Header(mail, state, vm, onHidePictures = if (canChoose && pictures) ({ setPictures(false) }) else null)
                 when {
                     body != null -> {
-                        if (body.html && Regex("<img|background", RegexOption.IGNORE_CASE).containsMatchIn(body.text)) {
-                            PicturesButton(mail, state, pictures) { on ->
-                                if (state.canRemember(mail)) {
-                                    once = false
-                                    vm.setPictures(mail, on)
-                                } else once = on
-                            }
-                        }
+                        if (canChoose && !pictures) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
                         MailPage(body, pictures, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp))
                     }
                     else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -99,16 +95,86 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
     }
 }
 
-/** Remembers the sender, except for spam: there it warns, and shows pictures only this once. */
+/** Who wrote what and when. A tap on the sender shows the rest. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PicturesButton(mail: Mail, state: MailState, shown: Boolean, onChange: (Boolean) -> Unit) {
-    val suspect = state.isSuspect(mail)
-    // Nothing to choose when the setting already shows them.
-    if (state.allPictures && !suspect) return
-    val color = if (suspect && !shown) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    TextButton(onClick = { onChange(!shown) }, colors = ButtonDefaults.textButtonColors(contentColor = color), modifier = Modifier.padding(horizontal = 4.dp)) {
-        if (suspect && !shown) Icon(painterResource(R.drawable.ic_warning), contentDescription = "Warning, suspected spam", modifier = Modifier.padding(end = 8.dp).size(18.dp))
-        Text(if (shown) "Hide pictures" else if (suspect) "Show pictures once" else "Show pictures")
+private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictures: (() -> Unit)?) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val small = MaterialTheme.typography.bodySmall
+    // In sent mail the sender is always the user, so there the recipients matter.
+    var details by rememberSaveable(mail.id) { mutableStateOf(state.folderOf(mail)?.system == SENT) }
+    val attachments = state.body?.attachments.orEmpty()
+    Column(Modifier.animateContentSize()) {
+        SelectionContainer(Modifier.padding(horizontal = 16.dp)) {
+            Text(mail.subject.ifBlank { "(no subject)" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        }
+        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            state.labelsOf(mail).forEach { label ->
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_label), contentDescription = "Label", tint = label.tint, modifier = Modifier.size(16.dp))
+                    Text(label.name, color = quiet, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp)
+                .clickable(onClickLabel = if (details) "Hide details" else "Show details") { details = !details }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(mail.from, if (state.showsLogo(mail)) vm.logos else null)
+            Column(Modifier.weight(1f)) {
+                Text(mail.from.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The address is always shown, because spam can choose any name.
+                if (mail.from.name.isNotBlank()) SelectionContainer { Text(mail.from.email, color = quiet, style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(shortTime(mail.time), color = quiet, style = MaterialTheme.typography.labelMedium)
+                Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp).rotate(if (details) 180f else 0f))
+            }
+        }
+        if (details) SelectionContainer(Modifier.padding(start = 68.dp, end = 16.dp, bottom = 8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Detail("To", mail.to.joinToString("\n") { it.full })
+                Detail("Cc", state.body?.cc.orEmpty().joinToString("\n") { it.full })
+                Detail("Date", DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
+            }
+        }
+        if (details && onHidePictures != null) TextButton(onClick = onHidePictures, modifier = Modifier.padding(start = 56.dp)) { Text("Hide pictures") }
+        // A few are enough to know what came, and leave room for the mail.
+        val shown = if (details) attachments else attachments.take(3)
+        shown.forEach {
+            Row(Modifier.padding(start = 28.dp, end = 16.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_attachment), contentDescription = "Attachment", tint = quiet, modifier = Modifier.size(16.dp))
+                Text(it.name, style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+                if (it.size > 0) Text(fileSize(it.size), color = quiet, style = small)
+            }
+        }
+        if (attachments.size > shown.size) Text("and ${attachments.size - shown.size} more", color = quiet, style = small, modifier = Modifier.padding(start = 68.dp, top = 6.dp))
+        HorizontalDivider(Modifier.padding(top = 12.dp))
+    }
+}
+
+private val Person.full get() = if (name.isBlank() || name.equals(email, ignoreCase = true)) email else "$name, $email"
+
+@Composable
+private fun Detail(name: String, value: String) {
+    if (value.isEmpty()) return
+    Row {
+        Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(48.dp))
+        Text(value, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private val PICTURE = Regex("<img|background", RegexOption.IGNORE_CASE)
+
+/** For a [suspect] it warns, and shows them only this once. Otherwise the sender is remembered. */
+@Composable
+private fun ShowPictures(suspect: Boolean, onShow: () -> Unit) {
+    val color = if (suspect) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    TextButton(onClick = onShow, colors = ButtonDefaults.textButtonColors(contentColor = color), modifier = Modifier.padding(horizontal = 4.dp)) {
+        if (suspect) Icon(painterResource(R.drawable.ic_warning), contentDescription = "Warning, suspected spam", modifier = Modifier.padding(end = 8.dp).size(18.dp))
+        Text(if (suspect) "Show pictures once" else "Show pictures")
     }
 }
 

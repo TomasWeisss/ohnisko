@@ -132,6 +132,12 @@ class SpamFilterTest {
         assertEquals(mail, mail(mail.toJson()))
     }
 
+    @Test fun readsAttachments() {
+        val body = mailBody(JSONObject("""{"body":"","att":[{"filename":"gibby\\&#039;s &amp; co.pdf","size":"2048"},{"name":"b.txt"},{}]}"""))
+        assertEquals(listOf(Attachment("gibby's & co.pdf", 2048), Attachment("b.txt", 0)), body.attachments)
+        assertEquals("2 kB", fileSize(2048))
+    }
+
     @Test fun readsStorage() {
         val storage = storage(JSONObject("""{"status":200,"settings":{"quota":{"used-size":"499227034","max-size":"15676630630"}}}"""))!!
         assertEquals(listOf("%.1f MB".format(476.1), "%.1f GB".format(14.6)), listOf(fileSize(storage.used), fileSize(storage.max)))

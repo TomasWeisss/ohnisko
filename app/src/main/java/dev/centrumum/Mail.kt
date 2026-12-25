@@ -43,7 +43,10 @@ data class Mail(
         .put("labels", labels.joinToString(",")).put("folder-id", folder)
 }
 
-data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<String>)
+data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<Attachment>)
+
+/** [size] is in bytes, or 0 if unknown. */
+data class Attachment(val name: String, val size: Long)
 
 /** Centrum's names for its own folders. */
 const val INBOX = "inbox"
@@ -80,14 +83,25 @@ fun storage(o: JSONObject): Storage? {
 }
 
 /** Counts in 1024s like Centrum's app. Android's own formatter counts in 1000s, so it would show other numbers. */
-fun fileSize(bytes: Long) = if (bytes >= 1 shl 30) "%.1f GB".format(bytes / (1 shl 30).toDouble()) else "%.1f MB".format(bytes / (1 shl 20).toDouble())
+fun fileSize(bytes: Long) = when {
+    bytes >= 1 shl 30 -> "%.1f GB".format(bytes / (1 shl 30).toDouble())
+    bytes >= 1 shl 20 -> "%.1f MB".format(bytes / (1 shl 20).toDouble())
+    else -> "${(bytes + 1023) / 1024} kB"
+}
 
 fun mailBody(o: JSONObject) = MailBody(
     html = o.flag("has-html"),
     text = o.text("body"),
     cc = o.persons("cc"),
-    attachments = o.optJSONArray("att").objects().map { it.text("filename").ifEmpty { it.text("name") } }.filter { it.isNotEmpty() },
+    attachments = o.optJSONArray("att").objects()
+        .map { Attachment(plainName(it.text("filename").ifEmpty { it.text("name") }), it.text("size").toLongOrNull() ?: 0) }.filter { it.name.isNotEmpty() },
 )
+
+/** Centrum sends file names escaped for a web page, such as "gibby\&#039;s guide.pdf". */
+internal fun plainName(name: String) = name
+    .replace(Regex("&#(\\d{1,5});")) { it.groupValues[1].toInt().toChar().toString() }
+    .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    .replace("\\'", "'").replace("\\\"", "\"")
 
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 

@@ -201,7 +201,7 @@ private fun CaughtRow(caught: Caught, vm: MailViewModel, onOpen: (Mail, Origin) 
 }
 
 @Composable
-private fun Confirm(title: String, text: String, action: String, onClose: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
+fun Confirm(title: String, text: String, action: String, onClose: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
     onDismissRequest = onClose,
     title = { Text(title) },
     text = { Text(text) },

@@ -10,7 +10,7 @@ A small mail app for Centrum.cz, with a spam filter that runs on the phone. Not 
 - Pictures that came with a mail always show. Those from the internet load only from senders you allow, because they tell the sender that you opened the mail. *Always show pictures* loads them everywhere except in spam.
 - *Show sender logos* is off at first. It gets website icons from DuckDuckGo, which then sees the domains that write to you, but no addresses or mail.
 - Invitations show their date and place, and *Add to calendar* opens the calendar app with them filled in. They can't be accepted or declined yet.
-- Deleting always means moving to the trash.
+- Deleting means moving to the trash. Only *Empty trash* deletes for good, and it asks first.
 - Drafts stay on this phone, at the top of the drafts folder, because Centrum would store a new copy with every change. Signing out deletes them.
 
 It uses the undocumented API of Centrum's own Android app, see `Api.kt`, so it can break at any time.

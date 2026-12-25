@@ -513,7 +513,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         if (!on) _state.update { s -> if (s.label?.id == label.id) s.copy(mails = s.mails.filter { label.id in it.labels }) else s }
     }
 
-    /** Moves to the trash. Nothing in the app deletes for good. */
+    /** Moves to the trash. Only [emptyTrash] deletes for good. */
     fun delete(mails: List<Mail>) = run {
         val trash = _state.value.folders.firstOrNull { it.system == TRASH } ?: error("There is no trash folder")
         checker.exclusive {
@@ -522,6 +522,13 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             settings.dropLessons()
         }
         gone(mails, if (mails.size == 1) "Moved to trash" else "Moved ${mails.size} to trash")
+    }
+
+    fun emptyTrash() = run {
+        _state.update { it.copy(loading = true) }
+        api.emptyTrash(_state.value.folders)
+        _state.update { if (it.folder?.system == TRASH) it.copy(mails = emptyList(), more = false, message = "Trash emptied") else it.copy(message = "Trash emptied") }
+        refresh()
     }
 
     fun spam(mails: List<Mail>) = run {

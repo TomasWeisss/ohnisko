@@ -21,7 +21,6 @@ class SignInFailed : IOException("Centrum didn't accept this email and password"
 
 /**
  * The private API of Centrum's own Android app (2.1.338). Nothing about it is documented, so it can change at any time.
- * It also has DELETE emails, which removes them for good. That is left out on purpose: deleting here moves to the trash.
  */
 class Api(private val settings: Settings) {
     private val signIn = Mutex()
@@ -81,6 +80,13 @@ class Api(private val settings: Settings) {
 
     suspend fun markRead(ids: List<String>, read: Boolean) = patch(if (read) "markRead" else "markUnread", ids)
     suspend fun move(ids: List<String>, folder: String) = patch("move", ids, "folderId" to folder)
+    /** Deletes everything in the trash for good, also what isn't loaded here. */
+    suspend fun emptyTrash(folders: List<Folder>) {
+        // Nobody knows what Centrum would delete without a folder.
+        val trash = folders.id(TRASH).ifBlank { throw IOException("Centrum has no trash folder") }
+        checked("DELETE", JSONObject().put("query", JSONObject().put("folder", trash)))
+    }
+
     suspend fun setLabel(ids: List<String>, label: String, on: Boolean) = patch(if (on) "setLabel" else "removeLabel", ids, "labelId" to label)
 
     private suspend fun patch(op: String, ids: List<String>, target: Pair<String, String>? = null) {
@@ -88,10 +94,14 @@ class Api(private val settings: Settings) {
         for (some in ids.chunked(PAGE)) {
             val body = JSONObject().put("op", op).put("query", JSONObject().put("ids", JSONArray(some)))
             if (target != null) body.put(target.first, target.second)
-            // The real result is in the answer, not in the HTTP status.
-            val status = JSONObject(call("PATCH", "emails", body)).optInt("status")
-            if (status != 200) throw HttpError(status)
+            checked("PATCH", body)
         }
+    }
+
+    /** The real result is in the answer, not in the HTTP status. */
+    private suspend fun checked(method: String, body: JSONObject) {
+        val status = JSONObject(call(method, "emails", body)).optInt("status")
+        if (status != 200) throw HttpError(status)
     }
 
     suspend fun send(from: Person, draft: Draft) {

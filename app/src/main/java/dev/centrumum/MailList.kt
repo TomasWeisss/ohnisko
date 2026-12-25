@@ -146,12 +146,15 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
     val chosen = state.mails.filter { it.id in selected }
     val toggle = { mail: Mail -> selected = if (mail.id in selected) selected - mail.id else selected + mail.id }
     BackHandler(chosen.isNotEmpty()) { selected = emptyList() }
+    var emptying by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
     val bar = remember { SlidingBar(list) }
     val pinned = searching || chosen.isNotEmpty()
     LaunchedEffect(pinned) {
         if (pinned) bar.settle(show = true) else snapshotFlow { list.isScrollInProgress }.collectLatest { if (!it) bar.settle() }
     }
+
+    if (emptying) Confirm("Empty the trash?", "This deletes everything in it for good, also older mail that isn't loaded yet. You can't undo it.", "Delete for good", { emptying = false }) { vm.emptyTrash() }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -245,10 +248,16 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
                 ) {
                     (state.label?.name ?: state.folder?.name)?.let { name ->
                         item(key = "name") {
-                            Text(
-                                name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                                )
+                                // Not in a search, where it would look like it only deletes what was found.
+                                if (state.folder?.system == TRASH && state.search.isEmpty() && state.mails.isNotEmpty()) TextButton(
+                                    onClick = { emptying = true }, enabled = chosen.isEmpty() && !state.loading, modifier = Modifier.padding(end = 4.dp),
+                                ) { Text("Empty trash") }
+                            }
                         }
                     }
                     // There before its newest mail is known, so the list doesn't jump.

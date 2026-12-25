@@ -159,14 +159,17 @@ private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictur
         SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
             Text(mail.subject.ifBlank { "(no subject)" }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value).semantics { heading() })
         }
-        if (details) SelectionContainer(Modifier.appears().padding(start = 68.dp, end = 16.dp, top = 8.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Detail("To", mail.to.joinToString("\n") { it.full })
-                Detail("Cc", state.body?.cc.orEmpty().joinToString("\n") { it.full })
-                Detail("Date", DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
+        // The button's own padding makes up the rest of the edge.
+        if (details) Row(Modifier.appears().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SelectionContainer(Modifier.weight(1f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Detail("To", mail.to.joinToString("\n") { it.full })
+                    Detail("Cc", state.body?.cc.orEmpty().joinToString("\n") { it.full })
+                    Detail("Date", DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
+                }
             }
+            if (onHidePictures != null) TextButton(onClick = onHidePictures) { Text("Hide pictures") }
         }
-        if (details && onHidePictures != null) TextButton(onClick = onHidePictures, modifier = Modifier.appears().padding(start = 56.dp)) { Text("Hide pictures") }
         FlowRow(Modifier.appears().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             state.labelsOf(mail).forEach { label ->
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

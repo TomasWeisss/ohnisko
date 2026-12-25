@@ -27,4 +27,11 @@ class MailTextTest {
         assertFalse("initial-scale" in page)
         assertTrue("<meta charset=\"utf-8\"><p>viewport</p>" in page)
     }
+
+    @Test
+    fun onlyBlockedPicturesAreCapped() {
+        val body = MailBody(true, "<img src=\"https://a.example/a.png\">", emptyList(), emptyList())
+        assertTrue("100vw" in mailPage(body, pictures = false))
+        assertFalse("100vw" in mailPage(body, pictures = true))
+    }
 }

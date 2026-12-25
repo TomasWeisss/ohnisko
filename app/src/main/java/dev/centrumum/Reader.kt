@@ -328,12 +328,15 @@ internal fun mailPage(body: MailBody, pictures: Boolean): String {
     val from = if (pictures) "data: https: http:" else "data: $ENCLOSED"
     // Android blocks http, but most pictures are also there over https.
     val rules = "default-src 'none'; img-src $from; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; upgrade-insecure-requests"
-    val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\"><style>$STYLE</style>"
+    val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\"><style>$STYLE${if (pictures) "" else BLOCKED}</style>"
     return head + if (body.html) body.text.replace(VIEWPORT, "") else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
 }
 
 /** With a scale of its own, a wide mail would not be zoomed out to fit. */
 private val VIEWPORT = Regex("<meta\\b[^>]*\\bviewport\\b[^>]*>", RegexOption.IGNORE_CASE)
+
+/** The same as ic_image. */
+private const val ICON = "M19,5v14H5V5h14m0,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM14.14,11.86l-3,3.87L9,13.14 6,17h12l-3.86,-5.14z"
 
 private const val STYLE =
     // Grows with wide mail, or that would have no right margin. Long links must not make it grow, but in tables they would break after every letter.
@@ -342,4 +345,15 @@ private const val STYLE =
         // Without the maximum, wide lines made of a single dot would become squares. Cropped pictures keep their height.
         "img:not([style*=object-fit]){height:auto;max-height:attr(height px,none)}" +
         // In a table the percentage lets small icons and spacers shrink to nothing.
-        "img:not([style*=width]){min-width:min(attr(width px,0px),100px)}"
+        "img:not([style*=width]){min-width:min(attr(width px,0px),100px)}" +
+        // Chrome shows ::before only for pictures that didn't load. The box covers its broken icon.
+        "img:not([hidden]){display:inline-block;position:relative;overflow:hidden}" +
+        "img::before{content:attr(alt);position:absolute;inset:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;" +
+        "font:12px sans-serif;text-align:center;color:#666;background:#e4e4e4 center/min(24px,70%) no-repeat;border:1px dashed #999}" +
+        "img:is([alt=''],:not([alt]))::before{background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23888' d='$ICON'/%3E%3C/svg%3E\")}" +
+        // Spacers and counters were never meant to be seen.
+        "img[width='1']::before,img[height='1']::before{content:none}"
+
+/** A picture that didn't load makes the page as wide as itself, even with a maximum in percent. */
+private const val BLOCKED = "img:not([src^='$ENCLOSED']){max-width:calc(100vw - 32px)}" +
+    "img:not([src^='$ENCLOSED']):is([style*='max-width:100%'],[style*='max-width: 100%']){max-width:calc(100vw - 32px)!important}"

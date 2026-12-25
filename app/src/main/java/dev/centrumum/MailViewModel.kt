@@ -41,6 +41,8 @@ data class MailState(
     /** How often [mails] was refreshed. */
     val refreshes: Int = 0,
     val search: String = "",
+    /** The newest mail in the [BULK] folder, shown above the inbox. */
+    val bulk: Mail? = null,
     /** The mail being read, and its text once it's there. */
     val open: Mail? = null,
     val body: MailBody? = null,
@@ -198,6 +200,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             val mails = api.mails(folder?.id, search = _state.value.search, label = label?.id)
             // ponytail: older mail that was changed elsewhere stays as it was until a fresh start, reload all pages if that matters
             _state.update { it.copy(mails = if (fresh) mails else inboxNow(mails, it.mails), more = mails.size >= Api.PAGE, loading = false, refreshes = it.refreshes + 1) }
+            if (folder?.system == INBOX) quietly {
+                val bulk = folders.firstOrNull { it.system == BULK }?.let { api.mails(it.id).firstOrNull() }
+                _state.update { it.copy(bulk = bulk) }
+            }
         }
     }
 

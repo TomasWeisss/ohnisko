@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
@@ -129,6 +130,9 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
         }
         onStopOrDispose {}
     }
+    // First, so that everything else that can be closed goes before it.
+    val inbox = state.folders.firstOrNull { it.system == INBOX }
+    BackHandler(inbox != null && (state.label ?: state.folder ?: inbox) != inbox) { inbox?.let(vm::openFolder) }
     var typed by rememberSaveable(state.search) { mutableStateOf(state.search) }
     var searching by remember { mutableStateOf(false) }
     val endSearch = {
@@ -245,6 +249,14 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
                                 name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
                             )
+                        }
+                    }
+                    // There before its newest mail is known, so the list doesn't jump.
+                    val bulk = if (state.folder?.system == INBOX && state.search.isEmpty()) state.folders.firstOrNull { it.system == BULK } else null
+                    if (bulk != null) item(key = "bulk") {
+                        BulkRow(bulk, state.bulk, enabled = chosen.isEmpty()) {
+                            focus.clearFocus()
+                            vm.openFolder(bulk)
                         }
                     }
                     val drafts = if (state.folder?.system == DRAFTS && state.search.isEmpty()) vm.drafts else emptyList()
@@ -466,6 +478,30 @@ fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Bool
         if (check > 0f) Box(Modifier.matchParentSize().scale(check).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
         }
+    }
+}
+
+/** Leads to the [folder] with newsletters, and shows its [newest] mail. */
+@Composable
+private fun BulkRow(folder: Folder, newest: Mail?, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val weight = if (folder.unread > 0) FontWeight.Bold else FontWeight.Normal
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(painterResource(folder.icon(false)), contentDescription = null, tint = colors.onSurfaceVariant) }
+        Column(Modifier.weight(1f)) {
+            Text(folder.name, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                newest?.let { "${it.from.label}: ${it.subject.ifBlank { "(no subject)" }}" }.orEmpty(),
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (folder.unread > 0) Text(
+            "${folder.unread} unread", color = colors.onPrimaryContainer, style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.background(colors.primaryContainer, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }
 

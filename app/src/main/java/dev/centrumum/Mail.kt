@@ -108,6 +108,19 @@ internal fun plainName(name: String) = unescape(name).replace("\\'", "'").replac
 /** Mail without HTML comes ready for a web page too, with a tag at every line end and around every web address. */
 internal fun plainText(text: String) = unescape(text.replace(Regex("<a href=\"([^\"]*)\"[^>]*>\\1</a>"), "$1").replace(Regex("<br ?/?>(\\r?\\n)?"), "\n"))
 
+/** Where Centrum puts the pictures that came with a mail. They need the token, so the app has to load them. */
+internal const val ENCLOSED = "https://mailapi.centrum.cz/download/"
+private val ENCLOSED_PICTURE = Regex("${Regex.escape(ENCLOSED)}([0-9a-fA-F]+)/([0-9.]+)")
+
+/** The ids of the mail and of the attachment, or null if [url] is something else. */
+internal fun enclosedPicture(url: String) = ENCLOSED_PICTURE.matchEntire(url)?.destructured?.let { (mail, id) -> mail to id }
+
+private val OWN_IMAGE = Regex("<img\\b[^>]*\\ssrc\\s*=\\s*[\"']?(data:|${Regex.escape(ENCLOSED)})[^>]*>", RegexOption.IGNORE_CASE)
+private val PICTURE = Regex("<img|background", RegexOption.IGNORE_CASE)
+
+/** Whether [html] may have pictures from the internet, not only ones that came with it. */
+internal fun hasWebPictures(html: String) = PICTURE.containsMatchIn(html.replace(OWN_IMAGE, ""))
+
 // Without the punctuation after it, which belongs to the sentence.
 private val WEB = Regex("https?://[^\\s<>\"]*[^\\s<>\".,;:!?')\\]]", RegexOption.IGNORE_CASE)
 

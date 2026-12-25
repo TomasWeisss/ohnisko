@@ -23,6 +23,14 @@ class PicturesTest {
         assertFalse(on.copy(caught = listOf(Caught(friend, "test"))).showsPictures(friend))
     }
 
+    @Test fun knowsPicturesThatCameWithTheMail() {
+        val url = "https://mailapi.centrum.cz/download/0000ab12/1.1.2"
+        assertEquals("0000ab12" to "1.1.2", enclosedPicture(url))
+        for (other in listOf("$url?x", "https://mailapi.centrum.cz/download/../emails", "https://x.example/download/12/1")) assertEquals(null, enclosedPicture(other))
+        assertFalse(hasWebPictures("<img alt=a src=\"$url\"><img src='data:image/png;base64,x'>"))
+        assertTrue(hasWebPictures("<img src=\"$url\"><img src=\"https://x.example/t.gif\">"))
+    }
+
     @Test fun logosOnlyWhenOnAndNeverForSpam() {
         assertFalse(state.showsLogo(friend))
         val on = state.copy(logos = true)

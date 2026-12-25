@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.text.format.DateUtils
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import java.io.ByteArrayInputStream
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,12 +95,12 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                 } else once = on
             }
             // Nothing to choose when the setting already shows them.
-            val canChoose = body != null && body.html && !(state.allPictures && !state.isSuspect(mail)) && PICTURE.containsMatchIn(body.text)
+            val canChoose = body != null && body.html && !(state.allPictures && !state.isSuspect(mail)) && hasWebPictures(body.text)
             Header(mail, state, vm, onHidePictures = if (canChoose && pictures) ({ setPictures(false) }) else null)
             Box(Modifier.fillMaxSize()) {
                 if (body != null) Column {
                     if (canChoose && !pictures) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
-                    MailPage(body, pictures, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
+                    MailPage(body, pictures, vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
                 }
                 NoText(body == null, state.bodyError) { vm.open(mail) }
             }
@@ -207,8 +209,6 @@ private fun Detail(name: String, value: String) {
     }
 }
 
-private val PICTURE = Regex("<img|background", RegexOption.IGNORE_CASE)
-
 /** For a [suspect] it warns, and shows them only this once. Otherwise the sender is remembered. */
 @Composable
 private fun ShowPictures(suspect: Boolean, onShow: () -> Unit) {
@@ -221,11 +221,12 @@ private fun ShowPictures(suspect: Boolean, onShow: () -> Unit) {
 
 /**
  * Shows untrusted mail. Scripts never run, and until the user allows pictures nothing is loaded from the internet,
- * because that would tell the sender that the mail was opened. Links open in the browser.
+ * because that would tell the sender that the mail was opened. Pictures that came with the mail are always there, from [enclosed].
+ * Links open in the browser.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MailPage(body: MailBody, pictures: Boolean, modifier: Modifier) {
+private fun MailPage(body: MailBody, pictures: Boolean, enclosed: (String, String) -> ByteArray?, modifier: Modifier) {
     val page = mailPage(body, pictures)
     AndroidView(
         modifier = modifier,
@@ -243,6 +244,12 @@ private fun MailPage(body: MailBody, pictures: Boolean, modifier: Modifier) {
                     if (Build.VERSION.SDK_INT >= 33) isAlgorithmicDarkeningAllowed = true
                 }
                 webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                        val (mail, id) = enclosedPicture(request.url.toString()) ?: return null
+                        val data = enclosed(mail, id) ?: return WebResourceResponse(null, null, 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                        return WebResourceResponse(null, null, ByteArrayInputStream(data))
+                    }
+
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         if (request.hasGesture() && request.url.scheme in setOf("http", "https", "mailto", "tel")) {
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
@@ -264,9 +271,10 @@ private fun MailPage(body: MailBody, pictures: Boolean, modifier: Modifier) {
 }
 
 internal fun mailPage(body: MailBody, pictures: Boolean): String {
-    val from = if (pictures) "data: https: http:" else "data:"
+    val from = if (pictures) "data: https: http:" else "data: $ENCLOSED"
     val rules = "default-src 'none'; img-src $from; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+    // Without the maximum, wide lines made of a single dot would become squares.
     val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\">" +
-        "<style>body{font-family:sans-serif;overflow-wrap:break-word;margin:16px}img{max-width:100%;height:auto}</style>"
+        "<style>body{font-family:sans-serif;overflow-wrap:break-word;margin:16px}img{max-width:100%;height:auto;max-height:attr(height px,none)}</style>"
     return head + if (body.html) body.text else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
 }

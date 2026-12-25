@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
@@ -573,6 +574,14 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(downloading = it.downloading - attachment.id) }
             }
         }
+    }
+
+    /** A picture inside a mail. Blocks, because the WebView asks for it on a thread of its own. */
+    fun picture(mail: String, id: String): ByteArray? = try {
+        runBlocking { api.attachment(mail, id) { it.readBytes() } }
+    } catch (e: Exception) {
+        Log.w("Centrumum", "Couldn't load a picture", e)
+        null
     }
 
     fun savedShown() = _state.update { it.copy(saved = null) }

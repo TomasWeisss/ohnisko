@@ -7,14 +7,14 @@ A small mail app for Centrum.cz, with a spam filter that runs on the phone. Not 
 - It comes with a list of common spam domains and subjects, `app/src/main/resources/spam.txt`, so it works before learning anything.
 - At first it only notes what it would do. *Move spam automatically* makes it use Centrum's own "Mark as spam".
 - Normal checks cover the newest 300 mails. *Check older mail* looks through the whole inbox once and only lists what it finds.
-- Pictures from the internet load only from senders you allow, because they tell the sender that you opened the mail. *Always show pictures* loads them everywhere except in spam.
+- Pictures that came with a mail always show. Those from the internet load only from senders you allow, because they tell the sender that you opened the mail. *Always show pictures* loads them everywhere except in spam.
 - *Show sender logos* is off at first. It gets website icons from DuckDuckGo, which then sees the domains that write to you, but no addresses or mail.
 - Deleting always means moving to the trash.
 - Drafts stay on this phone, at the top of the drafts folder, because Centrum would store a new copy with every change. Signing out deletes them.
 
 It uses the undocumented API of Centrum's own Android app, see `Api.kt`, so it can break at any time.
 
-Not there yet: formatted text, contacts from the phone, creating or renaming labels, inline pictures, several accounts, faster notifications.
+Not there yet: formatted text, contacts from the phone, creating or renaming labels, several accounts, faster notifications.
 
 ## Build
 

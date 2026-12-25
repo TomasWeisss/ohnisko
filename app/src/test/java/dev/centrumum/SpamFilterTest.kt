@@ -164,7 +164,7 @@ class SpamFilterTest {
 
     @Test fun mailCannotLoadAnythingUntilAsked() {
         val page = mailPage(MailBody(true, "<html><img src='https://x.example/t.gif'></html>", emptyList(), emptyList()), false)
-        assertTrue(page.indexOf("img-src data:;") in 0 until page.indexOf("<img src"))
+        assertTrue(page.indexOf("img-src data: https://mailapi.centrum.cz/download/;") in 0 until page.indexOf("<img src"))
         assertTrue("https:" in mailPage(MailBody(true, "", emptyList(), emptyList()), true))
     }
 }

@@ -191,7 +191,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
                 )
             }
         }) { padding ->
-            PullToRefreshBox(isRefreshing = state.loading, onRefresh = { vm.refresh(); vm.check() }, modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            PullToRefreshBox(isRefreshing = state.loading, onRefresh = { vm.refresh(fresh = true); vm.check() }, modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 88.dp)) {
                     (state.label?.name ?: state.folder?.name)?.let { name ->
                         item(key = "name") {
@@ -227,7 +227,8 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
                         }
                     }
                     if (state.more) item(key = "more") {
-                        LaunchedEffect(state.mails.size) { vm.loadMore() }
+                        // A refresh stops what was loading, so it has to start again.
+                        LaunchedEffect(state.mails.size, state.refreshes) { vm.loadMore() }
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
                     }
                 }

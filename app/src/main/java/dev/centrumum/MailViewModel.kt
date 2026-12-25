@@ -38,6 +38,8 @@ data class MailState(
     val mails: List<Mail> = emptyList(),
     val more: Boolean = false,
     val loading: Boolean = false,
+    /** How often [mails] was refreshed. */
+    val refreshes: Int = 0,
     val search: String = "",
     /** The mail being read, and its text once it's there. */
     val open: Mail? = null,
@@ -182,7 +184,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun refresh() {
+    /** Keeps the older mails that were loaded, so the list stays where it is. A [fresh] start forgets them. */
+    fun refresh(fresh: Boolean = false) {
         loadExtras()
         listing?.cancel()
         listing = run {
@@ -193,7 +196,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(folders = folders, folder = folder) }
             if (folder == null && label == null) return@run
             val mails = api.mails(folder?.id, search = _state.value.search, label = label?.id)
-            _state.update { it.copy(mails = mails, more = mails.size >= Api.PAGE) }
+            // ponytail: older mail that was changed elsewhere stays as it was until a fresh start, reload all pages if that matters
+            _state.update { it.copy(mails = if (fresh) mails else inboxNow(mails, it.mails), more = mails.size >= Api.PAGE, loading = false, refreshes = it.refreshes + 1) }
         }
     }
 

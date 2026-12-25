@@ -150,7 +150,7 @@ class Checker(private val context: Context, private val api: Api, private val se
     }
 }
 
-/** The [saved] inbox brought up to date with its first [page]. What should be on that page but isn't was moved or deleted. */
+/** The [saved] inbox, or another list, brought up to date with its first [page]. What should be on that page but isn't was moved or deleted. */
 internal fun inboxNow(page: List<Mail>, saved: List<Mail>): List<Mail> =
     if (page.size < Api.PAGE) page else (page + saved.filter { it.time <= page.last().time }).distinctBy { it.id }
 

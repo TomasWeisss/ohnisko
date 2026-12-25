@@ -1,6 +1,7 @@
 package dev.centrumum
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +66,15 @@ fun MailUi(vm: MailViewModel) {
                 snackbar.showSnackbar("No app on this phone opens ${it.name}")
             }
             vm.savedShown()
+        }
+    }
+    LaunchedEffect(state.export) {
+        state.export?.let {
+            val send = Intent(Intent.ACTION_SEND).setType(it.type).putExtra(Intent.EXTRA_STREAM, it.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Or the share menu itself may not read the file, and shows a number as its name.
+            send.clipData = ClipData.newRawUri(it.name, it.uri)
+            context.startActivity(Intent.createChooser(send, null))
+            vm.exportShown()
         }
     }
     LaunchedEffect(vm.outgoing) {

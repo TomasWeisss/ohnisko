@@ -5,6 +5,7 @@ A small mail app for Centrum.cz, with a spam filter that runs on the phone. Not 
 - New mail is checked about every 15 minutes, which is the most Android allows. It is filtered first, so spam doesn't notify.
 - The filter knows common tricks such as disguised letters or posing as a well-known company, and learns from what you mark, the inbox and the people you wrote to. Nothing leaves the phone except requests to Centrum, unless you turn on pictures or logos.
 - It comes with a list of common spam domains and subjects, `app/src/main/resources/spam.txt`, so it works before learning anything.
+- *Share what it learned* saves the spam domains and subjects it learned from your marked spam as a text file, in the format of `spam.txt`, and opens the share menu. It leaves out whole mails and subjects with your name. The app can't import such a file yet.
 - At first it only notes what it would do. *Move spam automatically* makes it use Centrum's own "Mark as spam".
 - Normal checks cover the newest 300 mails. *Check older mail* looks through the whole inbox once and only lists what it finds.
 - Pictures that came with a mail always show. Those from the internet load only from senders you allow, because they tell the sender that you opened the mail. *Always show pictures* loads them everywhere except in spam.

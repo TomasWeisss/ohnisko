@@ -63,6 +63,9 @@ data class MailState(
     /** The [Attachment.id]s on their way, and the last one that arrived. */
     val downloading: Set<String> = emptySet(),
     val saved: Saved? = null,
+    /** The exported filter, until the share menu opens. */
+    val export: Saved? = null,
+    val exporting: Boolean = false,
     val caught: List<Caught> = emptyList(),
     val moveSpam: Boolean = false,
     val allPictures: Boolean = false,
@@ -643,6 +646,24 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         settings.moveSpam = on
         showFilter()
     }
+
+    /** Saves what the filter learned to Downloads and offers to share it. */
+    fun exportFilter() {
+        if (_state.value.exporting) return
+        _state.update { it.copy(exporting = true) }
+        run {
+            try {
+                val learned = checker.learned()
+                if (learned.domains.isEmpty() && learned.subjects.isEmpty()) error("Nothing to share yet. Mark more spam first.")
+                val saved = withContext(Dispatchers.IO) { saveDownload(app, "centrumum-spam-filter.txt", learned.toString().byteInputStream()) }
+                _state.update { it.copy(export = saved) }
+            } finally {
+                _state.update { it.copy(exporting = false) }
+            }
+        }
+    }
+
+    fun exportShown() = _state.update { it.copy(export = null) }
 
     fun setAllPictures(on: Boolean) {
         settings.allPictures = on

@@ -23,6 +23,25 @@ class KnownSpam(val domains: Map<String, Int>, val subjects: Set<Set<String>>) {
                 lines.filter { it[0] == "subject" }.map { it.drop(1).toSet() }.toSet(),
             )
         }
+
+        /** What the [marked] spam of the user with this [email] can teach others. Leaves out anything that also fits their [inbox] or has their name. */
+        fun learned(marked: List<Mail>, inbox: List<Mail>, email: String): KnownSpam {
+            // Spam from years ago says little about what comes next.
+            val spam = marked.filter { System.currentTimeMillis() - it.time < 365 * 24 * 3_600_000L }
+            val good = inbox.filter { trick(it) == null }
+            // Spam likes to address people by name.
+            val names = (spam + good).flatMap { it.to }.filter { it.email == email }.map { it.name }
+            val personal = (names + email.substringBefore('@')).flatMap { subjectKey(it) }.toSet()
+            val goodDomains = good.map { it.from.domain }.toSet()
+            // Only spammers' own domains have several subdomains sending spam. Others are often real sites that were hacked or forged.
+            val domains = spam.groupBy { it.from.domain }
+                .filterValues { mails -> mails.map { it.from.host }.distinct().size > 1 }.mapValues { it.value.size }
+                .filter { (domain, count) -> count >= SpamFilter.MIN_DOMAIN && domain !in goodDomains && domain !in SpamFilter.SHARED_DOMAINS }
+            // Short subjects like "Information about your subscription" are used by real senders too.
+            val subjects = spam.map { subjectKey(it.subject) }.filter { key -> key.size >= 6 && key.none { it in personal } }.toSet() -
+                good.map { subjectKey(it.subject) }.toSet()
+            return KnownSpam(domains, subjects)
+        }
     }
 }
 

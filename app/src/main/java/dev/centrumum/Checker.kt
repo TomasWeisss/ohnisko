@@ -86,6 +86,12 @@ class Checker(private val context: Context, private val api: Api, private val se
         }
     }
 
+    /** What the filter learned here, without private mail in it. */
+    suspend fun learned(): KnownSpam = lock.withLock {
+        val lessons = settings.lessons() ?: fetchLessons(api.folders())
+        KnownSpam.learned(settings.lessonSpam, lessons.inbox, settings.email)
+    }
+
     private suspend fun fetch(folder: Folder?, pages: Int, progress: (Int) -> Unit = {}): List<Mail> {
         val all = linkedMapOf<String, Mail>()
         for (number in 0 until pages) {

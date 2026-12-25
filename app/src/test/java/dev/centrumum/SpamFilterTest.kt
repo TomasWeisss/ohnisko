@@ -106,6 +106,15 @@ class SpamFilterTest {
         assertTrue(SpamFilter(emptyList(), emptyList(), emptySet(), known).judge(mail("a@b.example", "Free spins 100 now!")).spam)
     }
 
+    @Test fun sharesNothingPrivate() {
+        fun marked(from: String, subject: String) = mail(from, subject).copy(time = System.currentTimeMillis(), to = listOf(Person("Jana Nováková", "me@centrum.cz")))
+        val offer = "Exclusive casino bonus waiting today only"
+        val spam = List(3) { marked("x@s$it.spammer.example", "$offer $it") } + List(3) { marked("x@s$it.shop.example", "Hi") } +
+            marked("a@b.example", "Jana exclusive casino bonus waiting today") + marked("a@c.example", offer).copy(time = 0) + marked("a@d.example", "Free spins")
+        val learned = KnownSpam.learned(spam, listOf(mail("real@shop.example", "Your order")), "me@centrum.cz")
+        assertEquals("domain 3 spammer.example\nsubject bonus casino exclusive only today waiting\n", learned.toString())
+    }
+
     @Test fun bringsTheSavedInboxUpToDate() {
         fun at(time: Long) = mail("a@b.example", "Mail $time").copy(time = time)
         val page = List(Api.PAGE) { at(1000L - it) }

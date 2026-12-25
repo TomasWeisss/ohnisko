@@ -57,7 +57,7 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
     Page("Settings", onClose) {
         item {
             Heading("Spam filter")
-            val shapes = ListItemDefaults.segmentedShapes(0, 3)
+            val shapes = ListItemDefaults.segmentedShapes(0, 4)
             SettingRow(
                 shapes, R.drawable.ic_warning, "Suspected spam",
                 when (val count = state.caught.size) {
@@ -69,7 +69,7 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
             ) { Icon(painterResource(R.drawable.ic_next), contentDescription = null) }
             Gap {
                 SwitchRow(
-                    ListItemDefaults.segmentedShapes(1, 3), R.drawable.ic_spam_outline, "Move spam automatically",
+                    ListItemDefaults.segmentedShapes(1, 4), R.drawable.ic_spam_outline, "Move spam automatically",
                     if (state.moveSpam) "New spam goes to the spam folder without a notification. Look there for mistakes now and then."
                     else "Off: suspected spam stays in the inbox. Turn this on once the suspects look right.",
                     state.moveSpam, vm::setMoveSpam,
@@ -77,9 +77,15 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
             }
             Gap {
                 SettingRow(
-                    ListItemDefaults.segmentedShapes(2, 3), R.drawable.ic_search, "Check older mail",
+                    ListItemDefaults.segmentedShapes(2, 4), R.drawable.ic_search, "Check older mail",
                     state.older?.let { "Checking… $it mails so far" } ?: "Looks through the whole inbox once and lists suspects. Moves nothing.",
                 ) { TextButton(onClick = vm::checkOlder, enabled = state.older == null) { Text("Check") } }
+            }
+            Gap {
+                SettingRow(
+                    ListItemDefaults.segmentedShapes(3, 4), R.drawable.ic_send_outline, "Share what it learned",
+                    "Saves the spam domains and words of spam subjects to Downloads, to send to others. Leaves out whole mails and your name.",
+                ) { TextButton(onClick = vm::exportFilter, enabled = !state.exporting) { Text("Share") } }
             }
             Note(if (state.lastCheck == 0L) "New mail not checked yet" else "New mail last checked " + DateUtils.getRelativeTimeSpanString(state.lastCheck).toString().replaceFirstChar { it.lowercase() })
         }

@@ -115,7 +115,7 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Suspects(suspects: List<Caught>, vm: MailViewModel, onClose: () -> Unit) {
+fun Suspects(suspects: List<Caught>, vm: MailViewModel, onOpen: (Mail, Origin) -> Unit, onClose: () -> Unit) {
     var marking by remember { mutableStateOf(false) }
     Page("Suspected spam", onClose) {
         item(key = "about") {
@@ -124,7 +124,7 @@ fun Suspects(suspects: List<Caught>, vm: MailViewModel, onClose: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
         itemsIndexed(suspects, key = { _, it -> it.mail.id }) { i, caught ->
-            Gap(Modifier.animateItem()) { CaughtRow(caught, vm, ListItemDefaults.segmentedShapes(i, suspects.size)) }
+            Gap(Modifier.animateItem()) { CaughtRow(caught, vm, onOpen, ListItemDefaults.segmentedShapes(i, suspects.size)) }
         }
     }
     if (marking) Confirm("Mark ${suspects.size} mails as spam?", "They move to the spam folder. You can undo it there one by one.", "Mark as spam", { marking = false }) { vm.spam(suspects.map { it.mail }) }
@@ -190,9 +190,9 @@ private fun SwitchRow(shapes: ListItemShapes, icon: Int, title: String, about: S
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CaughtRow(caught: Caught, vm: MailViewModel, shapes: ListItemShapes) = Surface(shape = shapes.shape, color = MaterialTheme.colorScheme.surfaceContainer) {
+private fun CaughtRow(caught: Caught, vm: MailViewModel, onOpen: (Mail, Origin) -> Unit, shapes: ListItemShapes) = Surface(shape = shapes.shape, color = MaterialTheme.colorScheme.surfaceContainer) {
     Column {
-        MailRow(caught.mail, note = caught.reason) { vm.open(caught.mail) }
+        MailRow(caught.mail, note = caught.reason) { onOpen(caught.mail, it) }
         Row(Modifier.padding(start = 60.dp)) {
             TextButton(onClick = { vm.notSpam(listOf(caught.mail), moved = false) }) { Text("Not spam") }
             TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text("Mark as spam") }

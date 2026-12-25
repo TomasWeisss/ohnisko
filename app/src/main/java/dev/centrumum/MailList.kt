@@ -72,11 +72,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -95,7 +92,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onWrite: (Rect) -> Unit) {
+fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen: (Mail, Origin) -> Unit, onWrite: (Origin) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -165,11 +162,11 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onWrit
     ) {
         Scaffold(floatingActionButton = {
             AnimatedVisibility(chosen.isEmpty(), enter = scaleIn(), exit = scaleOut()) {
-                var bounds by remember { mutableStateOf(Rect.Zero) }
+                val button = remember { Origin(button = true) }
                 FloatingActionButton(onClick = {
                     focus.clearFocus()
-                    onWrite(bounds)
-                }, modifier = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() }) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
+                    onWrite(button)
+                }, modifier = button.mark()) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
             }
         }, topBar = {
             Crossfade(chosen.isNotEmpty()) { selecting ->
@@ -222,10 +219,10 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onWrit
                             mail, toMe = state.folderOf(mail)?.system !in setOf(SENT, DRAFTS), Modifier.animateItem(), labels = state.labelsOf(mail),
                             logos = if (state.showsLogo(mail)) vm.logos else null,
                             selected = if (chosen.isEmpty()) null else mail.id in selected, onLongClick = { toggle(mail) },
-                        ) {
+                        ) { row ->
                             // Or the keyboard would stay open over the mail.
                             focus.clearFocus()
-                            if (chosen.isEmpty()) vm.open(mail) else toggle(mail)
+                            if (chosen.isEmpty()) onOpen(mail, row) else toggle(mail)
                         }
                     }
                     if (state.more) item(key = "more") {
@@ -407,29 +404,30 @@ fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Bool
 @Composable
 fun MailRow(
     mail: Mail, toMe: Boolean = true, modifier: Modifier = Modifier, note: String? = null, labels: List<Label> = emptyList(), logos: Logos? = null,
-    selected: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+    selected: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: (Origin) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val person = if (toMe) mail.from else mail.to.firstOrNull() ?: mail.from
     val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
+    val row = remember { Origin() }
     Row(
-        modifier.fillMaxWidth().background(if (selected == true) colors.secondaryContainer else if (mail.seen || note != null) Color.Transparent else ORANGE.copy(alpha = 0.08f))
-            .combinedClickable(onLongClickLabel = "Select", onLongClick = onLongClick, onClick = onClick)
+        modifier.then(row.mark()).fillMaxWidth().background(if (selected == true) colors.secondaryContainer else if (mail.seen || note != null) Color.Transparent else ORANGE.copy(alpha = 0.08f))
+            .combinedClickable(onLongClickLabel = "Select", onLongClick = onLongClick, onClick = { onClick(row) })
             .semantics {
                 stateDescription = if (mail.seen) "Read" else "Unread"
                 if (selected != null) this.selected = selected
             }.padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Avatar(person, logos, strong = !mail.seen, checked = selected == true)
+        Box(row.mark("avatar")) { Avatar(person, logos, strong = !mail.seen, checked = selected == true) }
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(row.mark("person")))
                 labels.forEach { Icon(painterResource(R.drawable.ic_label), contentDescription = it.name, tint = it.tint, modifier = Modifier.size(16.dp)) }
                 if (mail.attachments) Icon(painterResource(R.drawable.ic_attachment), contentDescription = "Has attachment", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                Text(shortTime(mail.time), fontWeight = weight, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text(shortTime(mail.time), fontWeight = weight, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = row.mark("time"))
             }
-            Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = row.mark("subject"))
             if (mail.preview.isNotBlank()) {
                 Text(mail.preview, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

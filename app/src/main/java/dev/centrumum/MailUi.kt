@@ -2,9 +2,7 @@ package dev.centrumum
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.activity.BackEventCompat
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -33,26 +30,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 @Composable
 fun MailUi(vm: MailViewModel) {
@@ -89,7 +80,11 @@ fun MailUi(vm: MailViewModel) {
         if (tapped == SnackbarResult.ActionPerformed) vm.undoDiscard() else vm.discardShown()
     }
     Surface(Modifier.fillMaxSize()) {
-        if (state.signedIn) Pages(state, vm) else SignIn(state, vm::signIn)
+        Crossfade(state.signedIn) { signedIn ->
+            // The one that fades out stays as it was.
+            val shown = lastOf(state.takeIf { it.signedIn == signedIn }) ?: return@Crossfade
+            if (signedIn) Pages(shown, vm) else SignIn(shown, vm::signIn)
+        }
         Box(Modifier.fillMaxSize().imePadding().padding(bottom = 104.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) }
     }
 }
@@ -101,10 +96,10 @@ private fun Pages(state: MailState, vm: MailViewModel) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var suspects by rememberSaveable { mutableStateOf(false) }
     MailList(vm, state, onSettings = { settings = true })
-    if (settings) SettingsScreen(state, vm, onSuspects = { suspects = true }, onClose = { settings = false })
-    if (suspects) Suspects(state.caught, vm, onClose = { suspects = false })
-    state.open?.let { Reader(it, state, vm) }
-    vm.writing?.let { Composer(it, state, vm) }
+    Layer(state.takeIf { settings }, { settings = false }) { SettingsScreen(it, vm, onSuspects = { suspects = true }, onClose = { settings = false }) }
+    Layer(state.takeIf { suspects }, { suspects = false }) { Suspects(it.caught, vm, onClose = { suspects = false }) }
+    Layer(state.takeIf { it.open != null }, vm::close) { Reader(it.open!!, it, vm) }
+    Layer(vm.writing, vm::closeWriting, rises = true) { Composer(it, state, vm) }
 }
 
 @Composable
@@ -113,7 +108,14 @@ private fun SignIn(state: MailState, onSignIn: (String, String) -> Unit) {
     // Not rememberTextFieldState, which would hand the password to the system unencrypted.
     val password = remember { TextFieldState() }
     val ready = '@' in email && password.text.isNotEmpty() && !state.loading
-    val submit = { if (ready) onSignIn(email, password.text.toString()) }
+    val focus = LocalFocusManager.current
+    val submit = {
+        if (ready) {
+            // Or the search field would get it next, and keep the keyboard open.
+            focus.clearFocus()
+            onSignIn(email, password.text.toString())
+        }
+    }
     Column(
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -138,34 +140,4 @@ private fun SignIn(state: MailState, onSignIn: (String, String) -> Unit) {
         )
         Button(onClick = submit, enabled = ready) { Text(if (state.loading) "Signing in…" else "Sign in") }
     }
-}
-
-/** Shrinks the page while the user swipes back. */
-@Composable
-fun PredictiveBack(onBack: () -> Unit, content: @Composable (Modifier) -> Unit) {
-    val progress = remember { Animatable(0f) }
-    var edge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
-    val scope = rememberCoroutineScope()
-    PredictiveBackHandler { events ->
-        try {
-            events.collect {
-                edge = it.swipeEdge
-                progress.snapTo(it.progress)
-            }
-            onBack()
-        } catch (e: CancellationException) {
-            scope.launch { progress.animateTo(0f) }
-            throw e
-        }
-    }
-    content(
-        Modifier.graphicsLayer {
-            val scale = 1f - 0.1f * progress.value
-            scaleX = scale
-            scaleY = scale
-            transformOrigin = TransformOrigin(if (edge == BackEventCompat.EDGE_LEFT) 0.8f else 0.2f, 0.5f)
-            shape = RoundedCornerShape(32.dp * progress.value.coerceIn(0f, 1f))
-            clip = progress.value > 0f
-        },
-    )
 }

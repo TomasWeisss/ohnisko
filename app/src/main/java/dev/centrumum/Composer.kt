@@ -69,28 +69,25 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 fun Composer(now: Writing, state: MailState, vm: MailViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.attach(it) }
     LifecycleStartEffect(now) { onStopOrDispose { vm.keepDraft() } }
-    PredictiveBack(vm::closeWriting) { modifier ->
-        Scaffold(
-            modifier,
-            topBar = {
-                TopAppBar(
-                    title = {},
-                    navigationIcon = { SmallIcon(R.drawable.ic_back, "Save and close", vm::closeWriting) },
-                    actions = {
-                        if (now.ready) {
-                            SmallIcon(R.drawable.ic_delete_outline, "Discard", vm::discardDraft)
-                            SmallIcon(R.drawable.ic_attachment, "Attach files") { picker.launch(arrayOf("*/*")) }
-                        }
-                        Button(onClick = vm::send, enabled = now.ready, modifier = Modifier.padding(start = 8.dp, end = 12.dp)) {
-                            Text("Send")
-                        }
-                    },
-                )
-            },
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
-                if (now.ready) Page(now, state, vm) else CircularProgressIndicator(Modifier.align(Alignment.Center))
-            }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = { SmallIcon(R.drawable.ic_back, "Save and close", vm::closeWriting) },
+                actions = {
+                    if (now.ready) {
+                        SmallIcon(R.drawable.ic_delete_outline, "Discard", vm::discardDraft)
+                        SmallIcon(R.drawable.ic_attachment, "Attach files") { picker.launch(arrayOf("*/*")) }
+                    }
+                    Button(onClick = vm::send, enabled = now.ready, modifier = Modifier.padding(start = 8.dp, end = 12.dp)) {
+                        Text("Send")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            if (now.ready) Page(now, state, vm) else CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
     }
 }
@@ -100,7 +97,7 @@ private fun Page(now: Writing, state: MailState, vm: MailViewModel) {
     val draft = now.draft
     val people = remember { FocusRequester() }
     val text = remember { FocusRequester() }
-    LaunchedEffect(Unit) { (if (draft.recipients.isEmpty()) people else text).requestFocus() }
+    LaunchedEffect(now) { (if (draft.recipients.isEmpty()) people else text).requestFocus() }
     val matches = if (now.typed.isBlank()) emptyList() else vm.people.filter { person ->
         draft.recipients.none { it.person.email == person.email } && person.matches(now.typed)
     }.take(6)

@@ -57,44 +57,42 @@ import androidx.core.text.htmlEncode
 fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
     var once by rememberSaveable(mail.id) { mutableStateOf(false) }
     val pictures = once || state.showsPictures(mail)
-    PredictiveBack(vm::close) { modifier ->
-        Scaffold(
-            modifier,
-            topBar = {
-                TopAppBar(
-                    title = {},
-                    navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", vm::close) },
-                    actions = {
-                        SmallIcon(R.drawable.ic_mail_outline, "Mark as unread") { vm.mark(listOf(mail), read = false) }
-                        LabelButton(listOf(mail), state, vm)
-                        if (state.isSpam(mail)) TextButton(onClick = { vm.notSpam(listOf(mail), moved = true) }) { Text("Not spam") }
-                        else SmallIcon(R.drawable.ic_spam_outline, "Mark as spam") { vm.spam(listOf(mail)) }
-                        if (state.folderOf(mail)?.system != TRASH) SmallIcon(R.drawable.ic_delete_outline, "Move to trash") { vm.delete(listOf(mail)) }
-                    },
-                )
-            },
-            // Answering spam tells the sender that the address works.
-            bottomBar = { state.body?.takeIf { !state.isSpam(mail) }?.let { Answers(mail, it, state, vm) } },
-        ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
-                val body = state.body
-                val setPictures = { on: Boolean ->
-                    if (state.canRemember(mail)) {
-                        once = false
-                        vm.setPictures(mail, on)
-                    } else once = on
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", vm::close) },
+                actions = {
+                    SmallIcon(R.drawable.ic_mail_outline, "Mark as unread") { vm.mark(listOf(mail), read = false) }
+                    LabelButton(listOf(mail), state, vm)
+                    if (state.isSpam(mail)) TextButton(onClick = { vm.notSpam(listOf(mail), moved = true) }) { Text("Not spam") }
+                    else SmallIcon(R.drawable.ic_spam_outline, "Mark as spam") { vm.spam(listOf(mail)) }
+                    if (state.folderOf(mail)?.system != TRASH) SmallIcon(R.drawable.ic_delete_outline, "Move to trash") { vm.delete(listOf(mail)) }
+                },
+            )
+        },
+        // Answering spam tells the sender that the address works.
+        bottomBar = { state.body?.takeIf { !state.isSpam(mail) }?.let { Answers(mail, it, state, vm) } },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            // The first WebView takes long to start.
+            val body = state.body.takeIf { LocalSettled.current }
+            val setPictures = { on: Boolean ->
+                if (state.canRemember(mail)) {
+                    once = false
+                    vm.setPictures(mail, on)
+                } else once = on
+            }
+            // Nothing to choose when the setting already shows them.
+            val canChoose = body != null && body.html && !(state.allPictures && !state.isSuspect(mail)) && PICTURE.containsMatchIn(body.text)
+            Header(mail, state, vm, onHidePictures = if (canChoose && pictures) ({ setPictures(false) }) else null)
+            when {
+                body != null -> {
+                    if (canChoose && !pictures) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
+                    MailPage(body, pictures, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp))
                 }
-                // Nothing to choose when the setting already shows them.
-                val canChoose = body != null && body.html && !(state.allPictures && !state.isSuspect(mail)) && PICTURE.containsMatchIn(body.text)
-                Header(mail, state, vm, onHidePictures = if (canChoose && pictures) ({ setPictures(false) }) else null)
-                when {
-                    body != null -> {
-                        if (canChoose && !pictures) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
-                        MailPage(body, pictures, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp))
-                    }
-                    else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        if (state.bodyError == null) CircularProgressIndicator() else TextButton(onClick = { vm.open(mail) }) { Text("${state.bodyError}. Try again") }
-                    }
+                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (state.bodyError == null) CircularProgressIndicator() else TextButton(onClick = { vm.open(mail) }) { Text("${state.bodyError}. Try again") }
                 }
             }
         }

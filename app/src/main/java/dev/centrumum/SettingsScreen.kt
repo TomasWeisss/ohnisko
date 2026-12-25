@@ -135,20 +135,18 @@ fun Suspects(suspects: List<Caught>, vm: MailViewModel, onClose: () -> Unit) {
 @Composable
 private fun Page(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    PredictiveBack(onClose) { modifier ->
-        Scaffold(modifier.nestedScroll(scroll.nestedScrollConnection), topBar = {
-            LargeFlexibleTopAppBar(title = { Text(title) }, navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", onClose) }, scrollBehavior = scroll)
-        }) { padding ->
-            val direction = LocalLayoutDirection.current
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = padding.calculateStartPadding(direction) + 16.dp, end = padding.calculateEndPadding(direction) + 16.dp,
-                    top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp,
-                ),
-                content = content,
-            )
-        }
+    Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = {
+        LargeFlexibleTopAppBar(title = { Text(title) }, navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", onClose) }, scrollBehavior = scroll)
+    }) { padding ->
+        val direction = LocalLayoutDirection.current
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = padding.calculateStartPadding(direction) + 16.dp, end = padding.calculateEndPadding(direction) + 16.dp,
+                top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+            content = content,
+        )
     }
 }
 

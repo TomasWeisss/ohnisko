@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,7 +43,9 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -82,6 +85,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -189,60 +193,38 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
         drawerState = drawer,
         gesturesEnabled = chosen.isEmpty(),
         drawerContent = {
-            ModalDrawerSheet(drawer) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                    Text("Centrumum", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 16.dp, top = 20.dp))
-                    Text(
-                        state.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp),
-                    )
-                    state.storage?.let {
-                        Text(
-                            "Using ${fileSize(it.used)} of ${fileSize(it.max)}", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    state.folders.forEach { folder ->
-                        NavigationDrawerItem(
-                            label = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            selected = folder.id == state.folder?.id,
-                            icon = { Icon(painterResource(folder.icon), contentDescription = null) },
-                            badge = if (folder.unread > 0) ({ Text("${folder.unread}") }) else null,
-                            onClick = {
-                                typed = ""
-                                vm.openFolder(folder)
-                                scope.launch { drawer.close() }
-                            },
-                            modifier = Modifier.padding(start = 16.dp * folder.level.coerceIn(0, 4)),
-                        )
+            ModalDrawerSheet(drawer, Modifier.width(300.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+                    DrawerHeader(state)
+                    state.folders.forEachIndexed { i, folder ->
+                        // Sets the trash and spam apart from the rest.
+                        if (folder.isJunk && i > 0 && !state.folders[i - 1].isJunk) Spacer(Modifier.height(12.dp))
+                        val selected = folder.id == state.folder?.id
+                        DrawerItem(
+                            folder.name, folder.icon(selected), selected, Modifier.padding(start = 16.dp * folder.level.coerceIn(0, 4)),
+                            unread = folder.unread, quiet = folder.isJunk,
+                        ) {
+                            typed = ""
+                            vm.openFolder(folder)
+                            scope.launch { drawer.close() }
+                        }
                     }
                     if (state.labels.isNotEmpty()) Text(
-                        "Labels", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+                        "Labels", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
                     )
                     state.labels.forEach { label ->
-                        NavigationDrawerItem(
-                            label = { Text(label.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            selected = label.id == state.label?.id,
-                            icon = { Icon(painterResource(R.drawable.ic_label), contentDescription = null, tint = label.tint) },
-                            onClick = {
-                                typed = ""
-                                vm.openLabel(label)
-                                scope.launch { drawer.close() }
-                            },
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    NavigationDrawerItem(
-                        label = { Text("Spam filter and settings") }, selected = false,
-                        icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null) },
-                        onClick = {
-                            onSettings()
+                        DrawerItem(label.name, R.drawable.ic_label, label.id == state.label?.id, tint = label.tint) {
+                            typed = ""
+                            vm.openLabel(label)
                             scope.launch { drawer.close() }
-                        },
-                        modifier = Modifier.padding(bottom = 16.dp),
-                    )
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    DrawerItem("Spam filter and settings", R.drawable.ic_settings, selected = false) {
+                        onSettings()
+                        scope.launch { drawer.close() }
+                    }
                 }
             }
         },
@@ -334,12 +316,12 @@ private fun SelectionBar(chosen: List<Mail>, state: MailState, vm: MailViewModel
         navigationIcon = { SmallIcon(R.drawable.ic_close, "Clear selection", onClose) },
         actions = {
             if (chosen.any { !it.seen }) SmallIcon(R.drawable.ic_mail_open, "Mark as read") { act { vm.mark(it, read = true) } }
-            else SmallIcon(R.drawable.ic_mail, "Mark as unread") { act { vm.mark(it, read = false) } }
+            else SmallIcon(R.drawable.ic_mail_outline, "Mark as unread") { act { vm.mark(it, read = false) } }
             LabelButton(chosen, state, vm)
             // The user's own mail must not teach the filter.
             if (systems.all { it == SPAM }) TextButton(onClick = { act { vm.notSpam(it, moved = true) } }) { Text("Not spam") }
-            else if (SENT !in systems && SPAM !in systems) SmallIcon(R.drawable.ic_bad, "Mark as spam") { act { vm.spam(it) } }
-            if (TRASH !in systems) SmallIcon(R.drawable.ic_delete, "Move to trash") { act { vm.delete(it) } }
+            else if (SENT !in systems && SPAM !in systems) SmallIcon(R.drawable.ic_spam_outline, "Mark as spam") { act { vm.spam(it) } }
+            if (TRASH !in systems) SmallIcon(R.drawable.ic_delete_outline, "Move to trash") { act { vm.delete(it) } }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
     )
@@ -351,7 +333,7 @@ fun LabelButton(mails: List<Mail>, state: MailState, vm: MailViewModel) {
     if (state.labels.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box {
-        SmallIcon(R.drawable.ic_label, "Labels") { open = true }
+        SmallIcon(R.drawable.ic_label_outline, "Labels") { open = true }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             state.labels.forEach { label ->
                 val on = mails.all { label.id in it.labels }
@@ -381,16 +363,65 @@ val Label.tint
         else -> Color(0xFF335EA6)
     }
 
-private val Folder.icon
-    get() = when (system) {
-        INBOX -> R.drawable.ic_mail
-        TRASH -> R.drawable.ic_delete
-        SPAM -> R.drawable.ic_bad
-        BULK -> R.drawable.ic_inbox
-        SENT -> R.drawable.ic_send
-        "drafts" -> R.drawable.ic_edit
-        else -> R.drawable.ic_folder
+private val Folder.isJunk get() = system == TRASH || system == SPAM
+
+private fun Folder.icon(filled: Boolean) = when (system) {
+    INBOX -> if (filled) R.drawable.ic_mail else R.drawable.ic_mail_outline
+    TRASH -> if (filled) R.drawable.ic_delete else R.drawable.ic_delete_outline
+    SPAM -> if (filled) R.drawable.ic_spam else R.drawable.ic_spam_outline
+    BULK -> if (filled) R.drawable.ic_inbox else R.drawable.ic_inbox_outline
+    SENT -> if (filled) R.drawable.ic_send else R.drawable.ic_send_outline
+    "drafts" -> if (filled) R.drawable.ic_edit else R.drawable.ic_edit_outline
+    else -> if (filled) R.drawable.ic_folder else R.drawable.ic_folder_outline
+}
+
+/** Whose mail this is, and how full the mailbox is. */
+@Composable
+private fun DrawerHeader(state: MailState) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(ORANGE), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_mail), contentDescription = null, tint = Color.White)
+        }
+        Column {
+            Text("Centrumum", style = MaterialTheme.typography.titleMedium)
+            Text(state.email, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
+    state.storage?.takeIf { it.max > 0 }?.let {
+        LinearProgressIndicator(
+            progress = { (it.used.toFloat() / it.max).coerceIn(0f, 1f) }, drawStopIndicator = {},
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().clearAndSetSemantics {},
+        )
+        Text(
+            "${fileSize(it.used)} of ${fileSize(it.max)} used", style = MaterialTheme.typography.labelSmall, color = quiet,
+            modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+        )
+    }
+    Spacer(Modifier.height(16.dp))
+}
+
+/** [quiet] is for unread mail that needs no attention. */
+@Composable
+private fun DrawerItem(
+    name: String, icon: Int, selected: Boolean, modifier: Modifier = Modifier,
+    unread: Int = 0, quiet: Boolean = false, tint: Color? = null, onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    NavigationDrawerItem(
+        label = { Text(name, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        selected = selected,
+        icon = { Icon(painterResource(icon), contentDescription = null, tint = tint ?: if (selected) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp)) },
+        badge = if (unread > 0) ({
+            Text(
+                "$unread", style = MaterialTheme.typography.labelMedium, fontWeight = if (quiet) FontWeight.Normal else FontWeight.Bold,
+                color = if (selected) colors.onSecondaryContainer else if (quiet) colors.onSurfaceVariant else colors.primary,
+            )
+        }) else null,
+        onClick = onClick,
+        modifier = modifier.height(48.dp),
+    )
+}
 
 /** [selected] is null while nothing is being selected. */
 @Composable
@@ -404,7 +435,7 @@ fun MailRow(
     val logo by produceState<Logo?>(null, logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
     val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
     Row(
-        modifier.fillMaxWidth().background(if (selected == true) colors.secondaryContainer else Color.Transparent)
+        modifier.fillMaxWidth().background(if (selected == true) colors.secondaryContainer else if (mail.seen) Color.Transparent else ORANGE.copy(alpha = 0.08f))
             .combinedClickable(onLongClickLabel = "Select", onLongClick = onLongClick, onClick = onClick)
             .semantics {
                 stateDescription = if (mail.seen) "Read" else "Unread"
@@ -429,7 +460,7 @@ fun MailRow(
                 Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 labels.forEach { Icon(painterResource(R.drawable.ic_label), contentDescription = it.name, tint = it.tint, modifier = Modifier.size(16.dp)) }
                 if (mail.attachments) Icon(painterResource(R.drawable.ic_attachment), contentDescription = "Has attachment", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                Text(shortTime(mail.time), style = MaterialTheme.typography.labelMedium, color = if (mail.seen) colors.onSurfaceVariant else colors.primary)
+                Text(shortTime(mail.time), fontWeight = weight, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
             Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (mail.preview.isNotBlank()) {

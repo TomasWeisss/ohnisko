@@ -50,11 +50,11 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                     title = {},
                     navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", vm::close) },
                     actions = {
-                        SmallIcon(R.drawable.ic_mail, "Mark as unread") { vm.mark(listOf(mail), read = false) }
+                        SmallIcon(R.drawable.ic_mail_outline, "Mark as unread") { vm.mark(listOf(mail), read = false) }
                         LabelButton(listOf(mail), state, vm)
                         if (state.isSpam(mail)) TextButton(onClick = { vm.notSpam(listOf(mail), moved = true) }) { Text("Not spam") }
-                        else SmallIcon(R.drawable.ic_bad, "Mark as spam") { vm.spam(listOf(mail)) }
-                        if (state.folderOf(mail)?.system != TRASH) SmallIcon(R.drawable.ic_delete, "Move to trash") { vm.delete(listOf(mail)) }
+                        else SmallIcon(R.drawable.ic_spam_outline, "Mark as spam") { vm.spam(listOf(mail)) }
+                        if (state.folderOf(mail)?.system != TRASH) SmallIcon(R.drawable.ic_delete_outline, "Move to trash") { vm.delete(listOf(mail)) }
                     },
                 )
             },

@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.Centrumum" parent="@android:style/Theme.Material.NoActionBar">
         <!-- Matches the app's background, so opening it doesn't flash. -->
-        <item name="android:windowBackground">@android:color/system_neutral1_900</item>
-        <item name="android:windowSplashScreenBackground">@android:color/system_neutral1_900</item>
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowSplashScreenBackground">@color/background</item>
     </style>
 </resources>

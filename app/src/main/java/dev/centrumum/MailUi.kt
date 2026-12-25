@@ -1,6 +1,8 @@
 package dev.centrumum
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Build
 import android.text.format.DateUtils
 import androidx.activity.BackEventCompat
@@ -53,8 +55,10 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -110,6 +114,18 @@ fun MailUi(vm: MailViewModel) {
         state.message?.let {
             snackbar.showSnackbar(it)
             vm.messageShown()
+        }
+    }
+    val context = LocalContext.current
+    LaunchedEffect(state.saved) {
+        state.saved?.let {
+            val tapped = snackbar.showSnackbar("Saved to Downloads", actionLabel = "Open", duration = SnackbarDuration.Long)
+            if (tapped == SnackbarResult.ActionPerformed) try {
+                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, it.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (_: ActivityNotFoundException) {
+                snackbar.showSnackbar("No app on this phone opens ${it.name}")
+            }
+            vm.savedShown()
         }
     }
     Surface(Modifier.fillMaxSize()) {

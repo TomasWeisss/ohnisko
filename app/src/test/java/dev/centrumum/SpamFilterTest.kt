@@ -133,9 +133,17 @@ class SpamFilterTest {
     }
 
     @Test fun readsAttachments() {
-        val body = mailBody(JSONObject("""{"body":"","att":[{"filename":"gibby\\&#039;s &amp; co.pdf","size":"2048"},{"name":"b.txt"},{}]}"""))
-        assertEquals(listOf(Attachment("gibby's & co.pdf", 2048), Attachment("b.txt", 0)), body.attachments)
+        val body = mailBody(JSONObject("""{"body":"","att":[{"id":"2","filename":"gibby\\&#039;s &amp; co.pdf","size":"2048"},{"name":"b.txt"},{}]}"""))
+        assertEquals(listOf(Attachment("2", "gibby's & co.pdf", 2048), Attachment("", "b.txt", 0)), body.attachments)
         assertEquals("2 kB", fileSize(2048))
+    }
+
+    @Test fun fileNamesAreSafe() {
+        assertEquals("_.._etc_passwd", safeName("/../etc/passwd"))
+        // Would show as "invoiceexe.pdf".
+        assertEquals("invoice_fdp.exe", safeName("invoice\u202Efdp.exe"))
+        assertEquals("attachment", safeName(".."))
+        assertEquals("účet č. 5.pdf", safeName("účet č. 5.pdf"))
     }
 
     @Test fun readsStorage() {

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -144,10 +145,15 @@ private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictur
         // A few are enough to know what came, and leave room for the mail.
         val shown = if (details) attachments else attachments.take(3)
         shown.forEach {
-            Row(Modifier.padding(start = 28.dp, end = 16.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClickLabel = "Download") { vm.download(mail, it) }.heightIn(min = 40.dp).padding(start = 28.dp, end = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Icon(painterResource(R.drawable.ic_attachment), contentDescription = "Attachment", tint = quiet, modifier = Modifier.size(16.dp))
                 Text(it.name, style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
                 if (it.size > 0) Text(fileSize(it.size), color = quiet, style = small)
+                if (it.id in state.downloading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(painterResource(R.drawable.ic_download), contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp))
             }
         }
         if (attachments.size > shown.size) Text("and ${attachments.size - shown.size} more", color = quiet, style = small, modifier = Modifier.padding(start = 68.dp, top = 6.dp))

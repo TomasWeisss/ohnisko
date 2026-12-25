@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -25,7 +26,7 @@ class Api(private val settings: Settings) {
 
     suspend fun signIn(email: String, password: String) {
         val answer = try {
-            withContext(Dispatchers.IO) { request("POST", "$MOBILE/user/login", JSONObject().put("email", email).put("password", password), null) }
+            withContext(Dispatchers.IO) { request("POST", "$MOBILE/user/login", JSONObject().put("email", email).put("password", password), null, ::text) }
         } catch (e: HttpError) {
             throw if (e.code in 400..404) SignInFailed() else e
         }
@@ -59,6 +60,10 @@ class Api(private val settings: Settings) {
         return mailBody(answer.optJSONObject("message") ?: throw IOException("Centrum sent no message"))
     }
 
+    /** Hands the file to [save] while it arrives, because it can be large. */
+    suspend fun <T> attachment(mail: String, id: String, save: (InputStream) -> T): T =
+        call("GET", "message/${encode(mail)}/attachment/${encode(id)}/download", read = save)
+
     /** Marking alone leaves the mail where it is, so it also has to be moved, just like Centrum's app does. */
     suspend fun spam(ids: List<String>, folders: List<Folder>) {
         patch("markSpam", ids)
@@ -87,13 +92,15 @@ class Api(private val settings: Settings) {
         }
     }
 
-    private suspend fun call(method: String, path: String, body: JSONObject? = null): String = withContext(Dispatchers.IO) {
+    private suspend fun call(method: String, path: String, body: JSONObject? = null) = call(method, path, body, ::text)
+
+    private suspend fun <T> call(method: String, path: String, body: JSONObject? = null, read: (InputStream) -> T): T = withContext(Dispatchers.IO) {
         val token = settings.token ?: renew(null)
         try {
-            request(method, "$MAIL/$path", body, token)
+            request(method, "$MAIL/$path", body, token, read)
         } catch (e: HttpError) {
             if (e.code != 401 && e.code != 403) throw e
-            request(method, "$MAIL/$path", body, renew(token))
+            request(method, "$MAIL/$path", body, renew(token), read)
         }
     }
 
@@ -112,7 +119,9 @@ class Api(private val settings: Settings) {
         }
     }
 
-    private fun request(method: String, url: String, body: JSONObject?, token: String?): String {
+    private fun text(answer: InputStream) = answer.readBytes().decodeToString()
+
+    private fun <T> request(method: String, url: String, body: JSONObject?, token: String?, read: (InputStream) -> T): T {
         val http = URL(url).openConnection() as HttpURLConnection
         try {
             http.requestMethod = method
@@ -126,7 +135,7 @@ class Api(private val settings: Settings) {
                 http.outputStream.use { it.write(body.toString().toByteArray()) }
             }
             if (http.responseCode !in 200..299) throw HttpError(http.responseCode)
-            return http.inputStream.use { it.readBytes().decodeToString() }
+            return http.inputStream.use(read)
         } finally {
             http.disconnect()
         }

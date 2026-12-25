@@ -31,6 +31,9 @@ data class MailState(
     val body: MailBody? = null,
     val bodyError: String? = null,
     val message: String? = null,
+    /** The [Attachment.id]s on their way, and the last one that arrived. */
+    val downloading: Set<String> = emptySet(),
+    val saved: Saved? = null,
     val caught: List<Caught> = emptyList(),
     val moveSpam: Boolean = false,
     val allPictures: Boolean = false,
@@ -299,6 +302,25 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         if (on) settings.pictureSenders += mail.from.email else settings.pictureSenders -= mail.from.email
         showFilter()
     }
+
+    fun download(mail: Mail, attachment: Attachment) {
+        if (attachment.id in _state.value.downloading) return
+        if (_state.value.isSuspect(mail)) {
+            _state.update { it.copy(message = "This may be spam. Mark it as not spam to download its files.") }
+            return
+        }
+        run {
+            _state.update { it.copy(downloading = it.downloading + attachment.id) }
+            try {
+                val saved = api.attachment(mail.id, attachment.id) { saveDownload(app, safeName(attachment.name), it) }
+                _state.update { it.copy(saved = saved) }
+            } finally {
+                _state.update { it.copy(downloading = it.downloading - attachment.id) }
+            }
+        }
+    }
+
+    fun savedShown() = _state.update { it.copy(saved = null) }
 
     fun messageShown() = _state.update { it.copy(message = null) }
 

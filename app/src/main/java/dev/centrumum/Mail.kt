@@ -46,7 +46,7 @@ data class Mail(
 data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<Attachment>)
 
 /** [size] is in bytes, or 0 if unknown. */
-data class Attachment(val name: String, val size: Long)
+data class Attachment(val id: String, val name: String, val size: Long)
 
 /** Centrum's names for its own folders. */
 const val INBOX = "inbox"
@@ -94,7 +94,7 @@ fun mailBody(o: JSONObject) = MailBody(
     text = o.text("body"),
     cc = o.persons("cc"),
     attachments = o.optJSONArray("att").objects()
-        .map { Attachment(plainName(it.text("filename").ifEmpty { it.text("name") }), it.text("size").toLongOrNull() ?: 0) }.filter { it.name.isNotEmpty() },
+        .map { Attachment(it.text("id"), plainName(it.text("filename").ifEmpty { it.text("name") }), it.text("size").toLongOrNull() ?: 0) }.filter { it.name.isNotEmpty() },
 )
 
 /** Centrum sends file names escaped for a web page, such as "gibby\&#039;s guide.pdf". */

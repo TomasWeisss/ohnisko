@@ -13,7 +13,7 @@ A small mail app for Centrum.cz, with a spam filter that runs on the phone. Not 
 
 It uses the undocumented API of Centrum's own Android app, see `Api.kt`, so it can break at any time.
 
-Not there yet: writing mail, creating or renaming labels, opening attachments, inline pictures, several accounts, faster notifications.
+Not there yet: writing mail, creating or renaming labels, inline pictures, several accounts, faster notifications.
 
 ## Build
 

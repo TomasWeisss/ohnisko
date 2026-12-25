@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -20,16 +21,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +56,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -57,25 +64,37 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -89,6 +108,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,6 +140,12 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
     val chosen = state.mails.filter { it.id in selected }
     val toggle = { mail: Mail -> selected = if (mail.id in selected) selected - mail.id else selected + mail.id }
     BackHandler(chosen.isNotEmpty()) { selected = emptyList() }
+    val list = rememberLazyListState()
+    val bar = remember { SlidingBar(list) }
+    val pinned = searching || chosen.isNotEmpty()
+    LaunchedEffect(pinned) {
+        if (pinned) bar.settle(show = true) else snapshotFlow { list.isScrollInProgress }.collectLatest { if (!it) bar.settle() }
+    }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -170,29 +196,47 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
                 }, modifier = button.mark()) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
             }
         }, topBar = {
-            Crossfade(chosen.isNotEmpty()) { selecting ->
-                if (selecting) {
-                    // While it fades out, a second tap must not do the same again.
-                    Box(if (chosen.isEmpty()) Modifier.ignoreTouches() else Modifier) {
-                        lastOf(chosen.ifEmpty { null })?.let { mails -> SelectionBar(mails, state, vm) { selected = emptyList() } }
+            Box {
+                val status = WindowInsets.statusBars
+                val density = LocalDensity.current
+                // A surface, so that taps next to the search don't reach the mail below.
+                Surface(Modifier.onSizeChanged { bar.reach = (it.height - status.getTop(density)).toFloat() }.graphicsLayer { translationY = -bar.away }) {
+                    Crossfade(chosen.isNotEmpty()) { selecting ->
+                        if (selecting) {
+                            // While it fades out, a second tap must not do the same again.
+                            Box(if (chosen.isEmpty()) Modifier.ignoreTouches() else Modifier) {
+                                lastOf(chosen.ifEmpty { null })?.let { mails -> SelectionBar(mails, state, vm) { selected = emptyList() } }
+                            }
+                        } else SearchBar(
+                            typed, onType = { typed = it }, hint = if (state.label == null) "Search this folder" else "Search this label",
+                            active = searching || typed.isNotEmpty(), onFocus = { searching = it },
+                            onMenu = {
+                                focus.clearFocus()
+                                scope.launch { drawer.open() }
+                            },
+                            onSearch = {
+                                focus.clearFocus()
+                                vm.search(typed.trim())
+                            },
+                            onClose = endSearch,
+                        )
                     }
-                } else SearchBar(
-                    typed, onType = { typed = it }, hint = if (state.label == null) "Search this folder" else "Search this label",
-                    active = searching || typed.isNotEmpty(), onFocus = { searching = it },
-                    onMenu = {
-                        focus.clearFocus()
-                        scope.launch { drawer.open() }
-                    },
-                    onSearch = {
-                        focus.clearFocus()
-                        vm.search(typed.trim())
-                    },
-                    onClose = endSearch,
-                )
+                }
+                // Keeps the bar and the mail out of the status bar.
+                val color = if (chosen.isEmpty()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerHighest
+                Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(status).drawBehind { if (bar.away > 0f) drawRect(color) })
             }
         }) { padding ->
-            PullToRefreshBox(isRefreshing = state.loading, onRefresh = { vm.refresh(fresh = true); vm.check() }, modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 88.dp)) {
+            val top = padding.calculateTopPadding()
+            val pull = rememberPullToRefreshState()
+            PullToRefreshBox(
+                isRefreshing = state.loading, onRefresh = { vm.refresh(fresh = true); vm.check() }, state = pull, modifier = Modifier.fillMaxSize(),
+                indicator = { PullToRefreshDefaults.Indicator(pull, isRefreshing = state.loading, modifier = Modifier.align(Alignment.TopCenter).padding(top = top)) },
+            ) {
+                LazyColumn(
+                    Modifier.fillMaxSize().then(if (pinned) Modifier else Modifier.nestedScroll(bar)), list,
+                    contentPadding = PaddingValues(top = top, bottom = padding.calculateBottomPadding() + 88.dp),
+                ) {
                     (state.label?.name ?: state.folder?.name)?.let { name ->
                         item(key = "name") {
                             Text(
@@ -237,7 +281,25 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
     }
 }
 
-/** Always there, so a tap is enough to type. [active] shows the button that ends the search. */
+/** Moves the top bar out when the [list] scrolls down, and back in when it scrolls up. */
+private class SlidingBar(private val list: LazyListState) : NestedScrollConnection {
+    /** How far the bar can go, in pixels. */
+    var reach by mutableFloatStateOf(0f)
+    private var moved by mutableFloatStateOf(0f)
+
+    /** Never further than the list at its start, or there would be a gap, for example in another folder. */
+    val away get() = (if (list.firstVisibleItemIndex == 0) minOf(moved, list.firstVisibleItemScrollOffset.toFloat()) else moved).coerceIn(0f, reach)
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        moved = (away - consumed.y).coerceIn(0f, reach)
+        return Offset.Zero
+    }
+
+    /** Doesn't leave the bar cut in half. */
+    suspend fun settle(show: Boolean = away < reach / 2) = animate(away, if (show) 0f else reach) { value, _ -> moved = value }
+}
+
+/** Always there while the list is at its start, so a tap is enough to type. [active] shows the button that ends the search. */
 @Composable
 private fun SearchBar(
     text: String, onType: (String) -> Unit, hint: String, active: Boolean,

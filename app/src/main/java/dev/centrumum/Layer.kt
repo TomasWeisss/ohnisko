@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -39,15 +40,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.toSize
-import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -102,8 +104,6 @@ fun <T : Any> Layer(value: T?, onBack: () -> Unit, rises: Boolean = false, from:
             if (origin != null) {
                 val corner = if (origin.button) 16.dp else 0.dp
                 shape = Part(lerp(origin.bounds, size.toRect(), shown.value), lerp(32.dp, corner, away) * round)
-                // What moved is not quite the same as in the row, so the last bit fades. The button is drawn below instead.
-                if (!origin.button) alpha = (shown.value / 0.06f).coerceIn(0f, 1f)
             } else {
                 shape = RoundedCornerShape(32.dp * round)
                 if (rises) translationY = away * size.height else {
@@ -126,7 +126,16 @@ fun <T : Any> Layer(value: T?, onBack: () -> Unit, rises: Boolean = false, from:
                 with(icon) { draw(Size(edge, edge), cover, ColorFilter.tint(colors.onPrimaryContainer)) }
             }
         }.then(if (open) Modifier else Modifier.ignoreTouches()),
-    ) { CompositionLocalProvider(LocalSettled provides settled, LocalGrowth provides growth) { content(last) } }
+    ) { CompositionLocalProvider(LocalSettled provides settled, LocalGrowth provides growth) {
+            content(last)
+            origin?.look?.let { look ->
+                Box(
+                    Modifier.width(with(LocalDensity.current) { origin.bounds.width.toDp() })
+                        .graphicsLayer { alpha = 1f - ((shown.value - 0.15f) / 0.2f).coerceIn(0f, 1f) }.clearAndSetSemantics {},
+                ) { look() }
+            }
+        }
+    }
 }
 
 /** False while the page comes in for the first time. Anything slow waits for it, or the page would stutter. */
@@ -134,6 +143,11 @@ val LocalSettled = compositionLocalOf { true }
 
 /** What a page grows out of: a row, or the write [button]. Knows where that is now, or where it was last. */
 class Origin(val button: Boolean = false) {
+    /**
+     * The same once more. The page has it on top while it is small, so at the end nothing is left to fade out.
+     * Its parts have to use [leaves].
+     */
+    var look by mutableStateOf<(@Composable () -> Unit)?>(null)
     private val placed = mutableMapOf<String, LayoutCoordinates>()
     private val known = mutableMapOf<String, Rect>()
 
@@ -156,25 +170,48 @@ class Origin(val button: Boolean = false) {
 }
 
 /** How far the page has grown out of [origin], from 0 to 1. */
-class Growth(val origin: Origin, val shown: () -> Float)
+class Growth(val origin: Origin, val shown: () -> Float) {
+    /** The parts in the page, see [arrives]. */
+    val ends = mutableMapOf<String, End>()
+}
+
+/** Where a part is in the page, and how large it was before compared to now. */
+class End(val place: LayoutCoordinates, val scale: Float)
 
 /** Null in a page that doesn't grow. */
 val LocalGrowth = staticCompositionLocalOf<Growth?> { null }
 
-/** Comes from where [part] was marked in the [Origin], where it was [scale] times as large. If it [passes] another part on the way, it hides meanwhile. */
+/** Comes from where [part] was marked in the [Origin], where it was [scale] times as large. */
 @Composable
-fun Modifier.arrives(part: String, scale: Float = 1f, passes: Boolean = false): Modifier {
+fun Modifier.arrives(part: String, scale: Float = 1f): Modifier {
     val growth = LocalGrowth.current ?: return this
-    val own = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    return onPlaced { own[0] = it }.graphicsLayer {
+    return onPlaced { growth.ends[part] = End(it, scale) }.graphicsLayer {
         val away = 1f - growth.shown()
-        val here = own[0]?.takeIf { it.isAttached && away > 0f }?.positionInRoot() ?: return@graphicsLayer
+        val here = growth.ends[part]?.place?.takeIf { it.isAttached && away > 0f }?.positionInRoot() ?: return@graphicsLayer
         val start = growth.origin.offset(part) ?: return@graphicsLayer
         transformOrigin = TransformOrigin(0f, 0f)
         translationX = (start.x - here.x) * away
         translationY = (start.y - here.y) * away
-        if (passes) alpha = ((abs(away - 0.6f) - 0.1f) / 0.2f).coerceIn(0f, 1f)
         scaleX = 1f + (scale - 1f) * away
+        scaleY = scaleX
+        // Under the same part of the row's look, which goes once this is all there.
+        alpha = (growth.shown() / 0.15f).coerceIn(0f, 1f)
+    }
+}
+
+/** For the [part] in the [Origin.look]. Moves together with the one that [arrives]. */
+@Composable
+fun Modifier.leaves(part: String): Modifier {
+    val growth = LocalGrowth.current ?: return this
+    return graphicsLayer {
+        val shown = growth.shown()
+        val end = growth.ends[part]?.takeIf { it.place.isAttached } ?: return@graphicsLayer
+        val start = growth.origin.offset(part) ?: return@graphicsLayer
+        val there = end.place.positionInRoot()
+        transformOrigin = TransformOrigin(0f, 0f)
+        translationX = (there.x - start.x) * shown
+        translationY = (there.y - start.y) * shown
+        scaleX = (end.scale + (1f - end.scale) * shown) / end.scale
         scaleY = scaleX
     }
 }

@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -137,9 +138,35 @@ private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictur
     val typography = MaterialTheme.typography
     // Only while nothing moves, because it cuts off what is outside.
     Column(if (still) Modifier.animateContentSize() else Modifier) {
-        SelectionContainer(Modifier.padding(horizontal = 16.dp)) {
-            Text(mail.subject.ifBlank { "(no subject)" }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value, passes = true).semantics { heading() })
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(onClickLabel = if (details) "Hide details" else "Show details") { details = !details }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.arrives("avatar")) { Avatar(mail.from, if (state.showsLogo(mail)) vm.logos else null) }
+            // The address moves along, out of the way of the title.
+            Column(Modifier.weight(1f).arrives("person")) {
+                Text(mail.from.label, style = typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The address is always shown, because spam can choose any name.
+                if (mail.from.name.isNotBlank()) SelectionContainer(Modifier.appears()) { Text(mail.from.email, color = quiet, style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(shortTime(mail.time), color = quiet, fontWeight = FontWeight.Normal, style = typography.labelMedium, modifier = Modifier.arrives("time"))
+                Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.appears().size(20.dp).rotate(turn))
+            }
         }
+        SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
+            Text(mail.subject.ifBlank { "(no subject)" }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value).semantics { heading() })
+        }
+        if (details) SelectionContainer(Modifier.appears().padding(start = 68.dp, end = 16.dp, top = 8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Detail("To", mail.to.joinToString("\n") { it.full })
+                Detail("Cc", state.body?.cc.orEmpty().joinToString("\n") { it.full })
+                Detail("Date", DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
+            }
+        }
+        if (details && onHidePictures != null) TextButton(onClick = onHidePictures, modifier = Modifier.appears().padding(start = 56.dp)) { Text("Hide pictures") }
         FlowRow(Modifier.appears().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             state.labelsOf(mail).forEach { label ->
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -148,31 +175,6 @@ private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictur
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp)
-                .clickable(onClickLabel = if (details) "Hide details" else "Show details") { details = !details }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.arrives("avatar")) { Avatar(mail.from, if (state.showsLogo(mail)) vm.logos else null) }
-            Column(Modifier.weight(1f)) {
-                Text(mail.from.label, style = typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.arrives("person"))
-                // The address is always shown, because spam can choose any name.
-                if (mail.from.name.isNotBlank()) SelectionContainer(Modifier.appears()) { Text(mail.from.email, color = quiet, style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(shortTime(mail.time), color = quiet, style = typography.labelMedium, modifier = Modifier.arrives("time"))
-                Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.appears().size(20.dp).rotate(turn))
-            }
-        }
-        if (details) SelectionContainer(Modifier.appears().padding(start = 68.dp, end = 16.dp, bottom = 8.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Detail("To", mail.to.joinToString("\n") { it.full })
-                Detail("Cc", state.body?.cc.orEmpty().joinToString("\n") { it.full })
-                Detail("Date", DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
-            }
-        }
-        if (details && onHidePictures != null) TextButton(onClick = onHidePictures, modifier = Modifier.appears().padding(start = 56.dp)) { Text("Hide pictures") }
         // A few are enough to know what came, and leave room for the mail.
         val shown = if (details) attachments else attachments.take(3)
         shown.forEach {

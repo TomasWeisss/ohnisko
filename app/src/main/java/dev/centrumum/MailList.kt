@@ -60,6 +60,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -381,7 +382,7 @@ private fun DrawerItem(
 fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val domain = if (logos == null) null else logoDomain(person.email)
-    val logo by produceState<Logo?>(null, logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
+    val logo by produceState(if (domain == null) null else logos?.known(domain), logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
     val check by animateFloatAsState(if (checked) 1f else 0f)
     Box(
         Modifier.size(40.dp).clip(CircleShape).background(logo?.background ?: if (strong) colors.primaryContainer else colors.surfaceContainerHighest),
@@ -407,31 +408,48 @@ fun MailRow(
     selected: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: (Origin) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val person = if (toMe) mail.from else mail.to.firstOrNull() ?: mail.from
-    val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
     val row = remember { Origin() }
-    Row(
-        modifier.then(row.mark()).fillMaxWidth().background(if (selected == true) colors.secondaryContainer else if (mail.seen || note != null) Color.Transparent else ORANGE.copy(alpha = 0.08f))
+    val tint = if (mail.seen || note != null) Color.Transparent else ORANGE.copy(alpha = 0.08f)
+    SideEffect {
+        row.look = {
+            Box(Modifier.background(if (note == null) colors.surface else colors.surfaceContainer).background(tint)) {
+                RowContent(mail, toMe, note, labels, logos, checked = false) { Modifier.leaves(it) }
+            }
+        }
+    }
+    Box(
+        modifier.then(row.mark()).background(if (selected == true) colors.secondaryContainer else tint)
             .combinedClickable(onLongClickLabel = "Select", onLongClick = onLongClick, onClick = { onClick(row) })
             .semantics {
                 stateDescription = if (mail.seen) "Read" else "Unread"
                 if (selected != null) this.selected = selected
-            }.padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Box(row.mark("avatar")) { Avatar(person, logos, strong = !mail.seen, checked = selected == true) }
+            },
+    ) { RowContent(mail, toMe, note, labels, logos, checked = selected == true) { row.mark(it) } }
+}
+
+/** [part] is for what has its own place in the open mail. */
+@Composable
+private fun RowContent(mail: Mail, toMe: Boolean, note: String?, labels: List<Label>, logos: Logos?, checked: Boolean, part: @Composable (String) -> Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val person = if (toMe) mail.from else mail.to.firstOrNull() ?: mail.from
+    val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(part("avatar")) { Avatar(person, logos, strong = !mail.seen, checked = checked) }
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(row.mark("person")))
+                Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(part("person")))
                 labels.forEach { Icon(painterResource(R.drawable.ic_label), contentDescription = it.name, tint = it.tint, modifier = Modifier.size(16.dp)) }
                 if (mail.attachments) Icon(painterResource(R.drawable.ic_attachment), contentDescription = "Has attachment", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                Text(shortTime(mail.time), fontWeight = weight, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = row.mark("time"))
+                Text(shortTime(mail.time), fontWeight = weight, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = part("time"))
             }
-            Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = row.mark("subject"))
-            if (mail.preview.isNotBlank()) {
-                Text(mail.preview, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Together, so the title doesn't run into the rest when it moves.
+            Column(part("subject")) {
+                Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (mail.preview.isNotBlank()) {
+                    Text(mail.preview, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (note != null) Text(note, color = colors.tertiary, style = MaterialTheme.typography.bodySmall)
             }
-            if (note != null) Text(note, color = colors.tertiary, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

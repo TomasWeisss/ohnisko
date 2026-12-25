@@ -5,17 +5,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.scale
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 
 /** [width] and [height] are relative to the circle, and can be larger than it. */
 class Logo(val image: ImageBitmap, val width: Float, val height: Float, val background: Color)
@@ -35,6 +36,10 @@ class Logos(private val dir: File) {
         loaded.remove(domain)
         null
     }
+
+    /** What [get] already has, to show it without a flicker. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun known(domain: String): Logo? = loaded[domain]?.takeIf { it.isCompleted && it.getCompletionExceptionOrNull() == null }?.getCompleted()
 
     fun clear() {
         loaded.clear()

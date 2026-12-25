@@ -105,8 +105,21 @@ fun mailBody(o: JSONObject) = MailBody(
 /** Centrum sends file names escaped for a web page, such as "gibby\&#039;s guide.pdf". */
 internal fun plainName(name: String) = unescape(name).replace("\\'", "'").replace("\\\"", "\"")
 
-/** Mail without HTML comes ready for a web page too, with a tag at every line end. */
-internal fun plainText(text: String) = unescape(text.replace(Regex("<br ?/?>(\\r?\\n)?"), "\n"))
+/** Mail without HTML comes ready for a web page too, with a tag at every line end and around every web address. */
+internal fun plainText(text: String) = unescape(text.replace(Regex("<a href=\"([^\"]*)\"[^>]*>\\1</a>"), "$1").replace(Regex("<br ?/?>(\\r?\\n)?"), "\n"))
+
+// Without the punctuation after it, which belongs to the sentence.
+private val WEB = Regex("https?://[^\\s<>\"]*[^\\s<>\".,;:!?')\\]]", RegexOption.IGNORE_CASE)
+
+/** Plain [text] for a web page, with links that work. */
+internal fun linked(text: String): String {
+    var end = 0
+    return WEB.findAll(text).joinToString("") {
+        val before = text.substring(end, it.range.first)
+        end = it.range.last + 1
+        "${escape(before)}<a href=\"${escape(it.value)}\">${escape(it.value)}</a>"
+    } + escape(text.substring(end))
+}
 
 internal fun unescape(text: String) = text
     .replace(Regex("&#(\\d{1,5});")) { it.groupValues[1].toInt().toChar().toString() }

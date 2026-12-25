@@ -58,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.text.htmlEncode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -269,5 +268,5 @@ internal fun mailPage(body: MailBody, pictures: Boolean): String {
     val rules = "default-src 'none'; img-src $from; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
     val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\">" +
         "<style>body{font-family:sans-serif;overflow-wrap:break-word;margin:16px}img{max-width:100%;height:auto}</style>"
-    return head + if (body.html) body.text else "<div style=\"white-space:pre-wrap\">${body.text.htmlEncode()}</div>"
+    return head + if (body.html) body.text else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
 }

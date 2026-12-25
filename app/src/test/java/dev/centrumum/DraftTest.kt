@@ -54,6 +54,13 @@ class DraftTest {
 
     @Test fun readsPlainMail() = assertEquals("\nAhoj <b> & \nTomáš\n", plainText("<br>\nAhoj &lt;b&gt; &amp; <br />\r\nTomáš<br>"))
 
+    @Test fun readsLinksInPlainMail() {
+        val url = "https://x.example/a?b=1&amp;c=2"
+        assertEquals("See https://x.example/a?b=1&c=2\n<a>", plainText("See <a href=\"$url\">$url</a><br>&lt;a&gt;"))
+        assertEquals("&lt;b&gt; (<a href=\"$url\">$url</a>). Bye", linked("<b> (https://x.example/a?b=1&c=2). Bye"))
+        assertEquals("javascript:x", linked("javascript:x"))
+    }
+
     @Test fun quotesText() {
         val text = "Příliš = žluťoučký  \nkůň 🐎 ".repeat(9)
         val quoted = quotedPrintable(text)

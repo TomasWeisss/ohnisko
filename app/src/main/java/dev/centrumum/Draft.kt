@@ -93,7 +93,7 @@ private fun quote(mail: Mail, body: MailBody): String {
 
 private const val QUOTE = "<blockquote"
 
-private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+internal fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
 private fun textHtml(text: String) = escape(text).replace("\r\n", "\n").replace("  ", "&nbsp; ").replace("\n", "<br>\n")
 

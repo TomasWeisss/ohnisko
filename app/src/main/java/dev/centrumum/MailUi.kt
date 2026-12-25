@@ -221,7 +221,7 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
                         }
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                    DrawerItem("Spam filter and settings", R.drawable.ic_settings, selected = false) {
+                    DrawerItem("Settings", R.drawable.ic_settings, selected = false) {
                         onSettings()
                         scope.launch { drawer.close() }
                     }
@@ -423,7 +423,7 @@ private fun DrawerItem(
     )
 }
 
-/** [selected] is null while nothing is being selected. */
+/** [selected] is null while nothing is being selected. With a [note] it is part of a card, so unread mail gets no background. */
 @Composable
 fun MailRow(
     mail: Mail, toMe: Boolean = true, modifier: Modifier = Modifier, note: String? = null, labels: List<Label> = emptyList(), logos: Logos? = null,
@@ -435,7 +435,7 @@ fun MailRow(
     val logo by produceState<Logo?>(null, logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
     val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
     Row(
-        modifier.fillMaxWidth().background(if (selected == true) colors.secondaryContainer else if (mail.seen) Color.Transparent else ORANGE.copy(alpha = 0.08f))
+        modifier.fillMaxWidth().background(if (selected == true) colors.secondaryContainer else if (mail.seen || note != null) Color.Transparent else ORANGE.copy(alpha = 0.08f))
             .combinedClickable(onLongClickLabel = "Select", onLongClick = onLongClick, onClick = onClick)
             .semantics {
                 stateDescription = if (mail.seen) "Read" else "Unread"

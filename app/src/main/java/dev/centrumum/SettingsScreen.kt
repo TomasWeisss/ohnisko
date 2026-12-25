@@ -84,6 +84,14 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
             Note(if (state.lastCheck == 0L) "New mail not checked yet" else "New mail last checked " + DateUtils.getRelativeTimeSpanString(state.lastCheck).toString().replaceFirstChar { it.lowercase() })
         }
         item {
+            Heading("Reading")
+            SwitchRow(
+                ListItemDefaults.segmentedShapes(0, 1), R.drawable.ic_mail_outline, "Conversations (experimental)",
+                "Shows a mail together with its answers, and hides copies of earlier mails behind •••. It goes by the subject and the people, so it can be wrong.",
+                state.conversations, vm::setConversations,
+            )
+        }
+        item {
             Heading("Pictures")
             SwitchRow(
                 ListItemDefaults.segmentedShapes(0, 2), R.drawable.ic_image, "Always show pictures",

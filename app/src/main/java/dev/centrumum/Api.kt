@@ -41,7 +41,7 @@ class Api(private val settings: Settings) {
     suspend fun storage(): Storage? = storage(JSONObject(call("GET", "settings")))
 
     /** Newest first, [PAGE] at a time. The first [page] is 0. A [label] has mail from all folders, so then [folder] is null. */
-    suspend fun mails(folder: String?, page: Int = 0, search: String = "", label: String? = null): List<Mail> {
+    suspend fun mails(folder: String?, page: Int = 0, search: String = "", label: String? = null, fields: String = "to,from,subject,body"): List<Mail> {
         val query = buildMap {
             if (folder != null) put("folder", folder)
             if (label != null) put("label", label)
@@ -49,7 +49,7 @@ class Api(private val settings: Settings) {
             put("pp", "$PAGE")
             if (search.isNotBlank()) {
                 put("fulltext", search)
-                put("fulltext_fields", "to,from,subject,body")
+                put("fulltext_fields", fields)
             }
         }
         val answer = JSONObject(call("GET", "emails?" + query.map { (k, v) -> "$k=${encode(v)}" }.joinToString("&")))
@@ -59,6 +59,11 @@ class Api(private val settings: Settings) {
     suspend fun body(id: String): MailBody {
         val answer = JSONObject(call("GET", "message/${encode(id)}?format=original&fqdn-images=1&require-inline-data=1"))
         return mailBody(answer.optJSONObject("message") ?: throw IOException("Centrum sent no message"))
+    }
+
+    /** The headers of the original mail. Stops reading after them, because the files come in the same answer. */
+    suspend fun head(id: String): String = call("GET", "message/${encode(id)}/eml") { answer ->
+        answer.bufferedReader().lineSequence().dropWhile { it.isBlank() }.takeWhile { it.isNotEmpty() }.take(2000).joinToString("\n")
     }
 
     /** Hands the file to [save] while it arrives, because it can be large. */

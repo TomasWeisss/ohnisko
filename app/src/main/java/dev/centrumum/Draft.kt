@@ -17,13 +17,14 @@ data class Recipient(val person: Person, val kind: Kind = Kind.TO)
 /** A file to send. */
 class Enclosed(val name: String, val type: String, val data: ByteArray)
 
-/** A mail being written. [quote] is the HTML of the mail it answers or forwards. */
+/** A mail being written. [quote] is the HTML of the mail it answers or forwards. [references] are the ids of the mails before an answer. */
 data class Draft(
     val recipients: List<Recipient> = emptyList(),
     val subject: String = "",
     val text: String = "",
     val quote: String = "",
     val files: List<Enclosed> = emptyList(),
+    val references: List<String> = emptyList(),
 )
 
 /** A [draft] on this phone. [original] is the mail in Centrum's drafts folder that it continues. */
@@ -35,7 +36,7 @@ class Kept(val id: String, val original: String?, val time: Long, val draft: Dra
     )
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("original", original).put("time", time)
-        .put("subject", draft.subject).put("text", draft.text).put("quote", draft.quote)
+        .put("subject", draft.subject).put("text", draft.text).put("quote", draft.quote).put("references", JSONArray(draft.references))
         .put("recipients", JSONArray(draft.recipients.map { JSONObject().put("name", it.person.name).put("email", it.person.email).put("kind", it.kind.name) }))
         .put("files", JSONArray(draft.files.map { JSONObject().put("name", it.name).put("type", it.type).put("data", Base64.getEncoder().encodeToString(it.data)) }))
 }
@@ -46,6 +47,7 @@ fun kept(o: JSONObject) = Kept(
         o.optJSONArray("recipients").objects().map { Recipient(Person(it.getString("name"), it.getString("email")), Kind.valueOf(it.getString("kind"))) },
         o.getString("subject"), o.getString("text"), o.getString("quote"),
         o.optJSONArray("files").objects().map { Enclosed(it.getString("name"), it.getString("type"), Base64.getDecoder().decode(it.getString("data"))) },
+        o.optJSONArray("references").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } },
     ),
 )
 
@@ -116,6 +118,8 @@ internal fun eml(from: Person, draft: Draft, now: Date = Date()): ByteArray {
     put("Subject: ${if (PLAIN.matches(draft.subject) && "=?" !in draft.subject) draft.subject else encoded(draft.subject)}")
     put("Date: ${SimpleDateFormat("EEE, d MMM yyyy HH:mm:ss Z", Locale.US).format(now)}")
     put("Message-ID: <${UUID.randomUUID()}@${from.email.substringAfter('@')}>")
+    // Without them, other mail programs may not show the answer with the rest of the conversation.
+    if (draft.references.isNotEmpty()) put("In-Reply-To: ${draft.references.last()}\r\nReferences: ${draft.references.joinToString("\r\n ")}")
     put("MIME-Version: 1.0")
     // Spam filters distrust HTML without the same as plain text, and text in base64.
     val both = "$line-text"

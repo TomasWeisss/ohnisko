@@ -46,7 +46,8 @@ data class Mail(
         .put("labels", labels.joinToString(",")).put("folder-id", folder)
 }
 
-data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<Attachment>, val bcc: List<Person> = emptyList())
+/** [quote] is where the copy of earlier mails starts in the [text], if that was looked for and found. */
+data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<Attachment>, val bcc: List<Person> = emptyList(), val quote: Int? = null)
 
 /** [size] is in bytes, or 0 if unknown. */
 data class Attachment(val id: String, val name: String, val size: Long, val calendar: Boolean = false)

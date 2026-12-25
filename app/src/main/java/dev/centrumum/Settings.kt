@@ -62,6 +62,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("logos", false)
         set(value) = prefs.edit { putBoolean("logos", value) }
 
+    /** Shows mails with their answers, and hides the copies of earlier mails. Off at first, because Centrum doesn't tell what belongs together. */
+    var conversations: Boolean
+        get() = prefs.getBoolean("conversations", false)
+        set(value) = prefs.edit { putBoolean("conversations", value) }
+
     var pictureSenders: Set<String>
         get() = prefs.getStringSet("picture_senders", emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet("picture_senders", value) }

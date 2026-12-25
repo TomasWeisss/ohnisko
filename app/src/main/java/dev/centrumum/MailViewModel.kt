@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -47,6 +48,13 @@ data class MailState(
     val open: Mail? = null,
     val body: MailBody? = null,
     val bodyError: String? = null,
+    /** Whether mails show with their answers. */
+    val conversations: Boolean = false,
+    /** The conversation that [open] is part of, oldest first. */
+    val thread: List<Mail> = emptyList(),
+    /** The texts of the other mails in [thread] that are unfolded, and the [Mail.id]s of those on their way. */
+    val bodies: Map<String, MailBody> = emptyMap(),
+    val unfolding: Set<String> = emptySet(),
     /** What [open] invites to. */
     val event: Event? = null,
     val message: String? = null,
@@ -253,17 +261,20 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, logos = settings.logos, pictureSenders = settings.pictureSenders) }
+    private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, conversations = settings.conversations, logos = settings.logos, pictureSenders = settings.pictureSenders) }
 
     fun open(mail: Mail) {
         if (_state.value.isIn(mail, DRAFTS)) return editDraft(mail)
         checker.dismiss(mail)
         reading?.cancel()
-        _state.update { it.copy(open = mail, body = null, bodyError = null, event = null) }
+        _state.update { it.copy(open = mail, body = null, bodyError = null, event = null, thread = emptyList(), bodies = emptyMap(), unfolding = emptySet()) }
         reading = viewModelScope.launch {
             try {
-                val body = api.body(mail.id)
-                _state.update { it.copy(body = body) }
+                val others = if (settings.conversations) async { soon { conversation(mail) } } else null
+                val body = body(mail)
+                // Together, or the text would jump when the others come.
+                val thread = others?.await().orEmpty()
+                _state.update { it.copy(body = body, thread = thread) }
                 if (!mail.seen) {
                     api.markRead(listOf(mail.id), true)
                     change(mail.copy(seen = true))
@@ -279,6 +290,61 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun body(mail: Mail): MailBody {
+        val body = api.body(mail.id)
+        return if (settings.conversations) withContext(Dispatchers.Default) { body.copy(quote = quoteStart(mail.subject, body)) } else body
+    }
+
+    private suspend fun conversation(mail: Mail): List<Mail> {
+        // Centrum finds nothing for some long subjects.
+        val words = bareSubject(mail.subject).split(Regex("\\s+")).take(6).joinToString(" ")
+        if (words.isEmpty() || _state.value.isSuspect(mail)) return listOf(mail)
+        // A notification can open mail before they are loaded.
+        val folders = _state.value.folders.ifEmpty { api.folders() }
+        val hidden = folders.filter { it.system in setOf(SPAM, TRASH, DRAFTS) }.map { it.id }
+        // ponytail: only the newest 50 with these words, load more pages if long conversations miss their start
+        val found = api.mails(null, search = words, fields = "subject").filter { it.folder !in hidden }
+        return withContext(Dispatchers.Default) { conversation(mail, found, settings.email) }
+    }
+
+    /** Shows or hides the text of another mail in the conversation. */
+    fun unfold(mail: Mail) {
+        val now = _state.value
+        if (mail.id in now.unfolding) return
+        if (mail.id in now.bodies) return _state.update { it.copy(bodies = it.bodies - mail.id) }
+        val open = now.open?.id
+        _state.update { it.copy(unfolding = it.unfolding + mail.id) }
+        attempt {
+            try {
+                val body = body(mail)
+                _state.update { if (it.open?.id == open) it.copy(bodies = it.bodies + (mail.id to body)) else it }
+                if (!mail.seen) {
+                    api.markRead(listOf(mail.id), true)
+                    checker.dismiss(mail)
+                    change(mail.copy(seen = true))
+                }
+            } finally {
+                _state.update { it.copy(unfolding = it.unfolding - mail.id) }
+            }
+        }
+    }
+
+    /** Null if it fails or takes long, for what mail also works without. */
+    private suspend fun <T> soon(work: suspend () -> T): T? {
+        // Not a child, because a request can't be stopped and would be waited for.
+        val result = viewModelScope.async {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Centrumum", "Something in the background failed", e)
+                null
+            }
+        }
+        return withTimeoutOrNull(3000) { result.await() }
+    }
+
     private suspend fun event(mail: Mail, body: MailBody): Event? {
         val file = body.attachments.firstOrNull { it.calendar && it.size < 1_000_000 } ?: return null
         val ics = api.attachment(mail.id, file.id) { it.readBytes().decodeToString() }
@@ -287,7 +353,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun write() = compose { Draft() }
 
-    fun reply(mail: Mail, body: MailBody, all: Boolean) = compose { replyTo(mail, body, settings.email, all) }
+    fun reply(mail: Mail, body: MailBody, all: Boolean) = compose {
+        val references = if (settings.conversations) soon { references(api.head(mail.id)) } else null
+        replyTo(mail, body, settings.email, all).copy(references = references.orEmpty())
+    }
 
     fun forward(mail: Mail, body: MailBody) = compose { forward(mail, body, files(mail, body)) }
 
@@ -497,7 +566,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun close() {
         reading?.cancel()
-        _state.update { it.copy(open = null, body = null, bodyError = null, event = null) }
+        _state.update { it.copy(open = null, body = null, bodyError = null, event = null, thread = emptyList(), bodies = emptyMap(), unfolding = emptySet()) }
     }
 
     fun mark(mails: List<Mail>, read: Boolean) = run {
@@ -575,6 +644,11 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         showFilter()
     }
 
+    fun setConversations(on: Boolean) {
+        settings.conversations = on
+        showFilter()
+    }
+
     fun setLogos(on: Boolean) {
         settings.logos = on
         if (!on) logos.clear()
@@ -617,7 +691,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     fun messageShown() = _state.update { it.copy(message = null) }
 
     private fun change(mail: Mail) = _state.update { s ->
-        s.copy(mails = s.mails.map { if (it.id == mail.id) mail else it }, open = if (s.open?.id == mail.id) mail else s.open)
+        s.copy(mails = s.mails.map { if (it.id == mail.id) mail else it }, thread = s.thread.map { if (it.id == mail.id) mail else it }, open = if (s.open?.id == mail.id) mail else s.open)
     }
 
     private fun gone(mails: List<Mail>, message: String) {

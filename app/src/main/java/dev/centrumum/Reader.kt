@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.CalendarContract
 import android.text.format.DateUtils
+import android.view.ViewGroup
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -30,7 +31,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +50,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +61,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -70,8 +75,6 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
-    var once by rememberSaveable(mail.id) { mutableStateOf(false) }
-    val pictures = once || state.showsPictures(mail)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -89,31 +92,103 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             )
         },
         // Answering spam tells the sender that the address works.
-        bottomBar = { state.body?.takeIf { !state.isSpam(mail) }?.let { Answers(mail, it, state, vm) } },
+        bottomBar = { state.body?.takeIf { !state.isSpam(mail) }?.let { Answers(mail, it, state, vm, Modifier.navigationBarsPadding()) } },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // The first WebView takes long to start.
             val body = state.body.takeIf { LocalSettled.current }
-            val setPictures = { on: Boolean ->
-                if (state.canRemember(mail)) {
-                    once = false
-                    vm.setPictures(mail, on)
-                } else once = on
-            }
-            // Nothing to choose when the setting already shows them.
-            val canChoose = body != null && body.html && !(state.allPictures && !state.isSuspect(mail)) && hasWebPictures(body.text)
-            Header(mail, state, vm, onHidePictures = if (canChoose && pictures) ({ setPictures(false) }) else null)
+            if (body != null && state.conversations && (state.thread.size > 1 || body.quote != null)) return@Column Conversation(mail, body, state, vm)
+            val (pictures, setPictures) = pictures(mail, body, state, vm)
+            if (state.conversations) Subject(mail)
+            Header(mail, state.body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null)
             Box(Modifier.fillMaxSize()) {
                 if (body != null) Column {
                     // Spam would love to be in the calendar.
                     state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
-                    if (canChoose && !pictures) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
-                    MailPage(body, pictures, vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
+                    if (pictures == false) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
+                    MailPage(body, pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
                 }
                 NoText(body == null, state.bodyError) { vm.open(mail) }
             }
         }
     }
+}
+
+/** Whether [mail] shows its pictures, or null if there is nothing to choose, and what changes it. */
+@Composable
+private fun pictures(mail: Mail, body: MailBody?, state: MailState, vm: MailViewModel): Pair<Boolean?, (Boolean) -> Unit> {
+    var once by rememberSaveable(mail.id) { mutableStateOf(false) }
+    val web = remember(body) { body != null && body.html && hasWebPictures(body.text) }
+    // Nothing to choose when the setting already shows them.
+    val canChoose = web && !(state.allPictures && !state.isSuspect(mail))
+    return (if (canChoose) once || state.showsPictures(mail) else null) to { on ->
+        if (state.canRemember(mail)) {
+            once = false
+            vm.setPictures(mail, on)
+        } else once = on
+    }
+}
+
+/** The mails of a conversation below each other. The buttons of the page are for [mail], which was opened. */
+@Composable
+private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    var all by rememberSaveable(mail.id) { mutableStateOf(false) }
+    val thread = state.thread.ifEmpty { listOf(mail) }
+    val before = thread.indexOfFirst { it.id == mail.id }
+    // Or the opened mail would start below the screen.
+    val skipped = if (all || before <= 3) 0 else before - 2
+    Subject(mail)
+    if (skipped > 0) {
+        TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Show $skipped earlier mails") }
+        HorizontalDivider()
+    }
+    thread.drop(skipped).forEach { one ->
+        key(one.id) {
+            val text = if (one.id == mail.id) body else state.bodies[one.id]
+            if (text == null) Folded(one, state, vm) else Unfolded(one, text, opened = one.id == mail.id, state, vm)
+        }
+    }
+}
+
+@Composable
+private fun Folded(mail: Mail, state: MailState, vm: MailViewModel) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Show this mail") { vm.unfold(mail) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(mail.from, if (state.showsLogo(mail)) vm.logos else null)
+        Column(Modifier.weight(1f)) {
+            Text(mail.from.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (mail.preview.isNotBlank()) Text(mail.preview, color = quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (mail.id in state.unfolding) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else Text(shortTime(mail.time), color = quiet, fontWeight = weight, style = MaterialTheme.typography.labelMedium)
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailState, vm: MailViewModel) {
+    var quote by rememberSaveable { mutableStateOf(false) }
+    val (pictures, setPictures) = pictures(mail, body, state, vm)
+    Header(mail, body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null, onFold = if (opened) null else ({ vm.unfold(mail) }))
+    if (opened) state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
+    if (pictures == false) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
+    val shown = remember(body, quote) { if (quote || body.quote == null) body else body.copy(text = body.text.take(body.quote)) }
+    MailPage(shown, pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
+    if (body.quote != null) TextButton(onClick = { quote = !quote }, modifier = Modifier.padding(horizontal = 4.dp)) {
+        Text(if (quote) "Hide earlier mails" else "•••", modifier = if (quote) Modifier else Modifier.semantics { contentDescription = "Show the copy of earlier mails" })
+    }
+    if (!opened) Answers(mail, body, state, vm)
+    HorizontalDivider()
+}
+
+@Composable
+private fun Subject(mail: Mail) = SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) {
+    val typography = MaterialTheme.typography
+    Text(mail.subject.ifBlank { "(no subject)" }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value).semantics { heading() })
 }
 
 @Composable
@@ -169,8 +244,8 @@ private fun NoText(visible: Boolean, error: String?, onRetry: () -> Unit) = Anim
 }
 
 @Composable
-private fun Answers(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel) = Row(
-    Modifier.appears().fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun Answers(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel, modifier: Modifier = Modifier) = Row(
+    modifier.appears().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     val several = remember(mail, body) { replyTo(mail, body, state.email, all = true).recipients.size > replyTo(mail, body, state.email, all = false).recipients.size }
     FilledTonalButton(onClick = { vm.reply(mail, body, all = false) }, modifier = Modifier.weight(1f)) { Text("Reply", maxLines = 1) }
@@ -178,15 +253,15 @@ private fun Answers(mail: Mail, body: MailBody, state: MailState, vm: MailViewMo
     FilledTonalButton(onClick = { vm.forward(mail, body) }, modifier = Modifier.weight(1f)) { Text("Forward", maxLines = 1) }
 }
 
-/** Who wrote what and when. A tap on the sender shows the rest. */
+/** Who wrote what and when. A tap on the sender shows the rest, and [onFold] hides the mail again. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictures: (() -> Unit)?) {
+private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewModel, onHidePictures: (() -> Unit)?, onFold: (() -> Unit)? = null) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     // In sent mail the sender is always the user, so there the recipients matter.
-    var details by rememberSaveable(mail.id) { mutableStateOf(state.folderOf(mail)?.system == SENT) }
-    val attachments = state.body?.attachments.orEmpty()
+    var details by rememberSaveable(mail.id) { mutableStateOf(onFold == null && state.folderOf(mail)?.system == SENT) }
+    val attachments = body?.attachments.orEmpty()
     val turn by animateFloatAsState(if (details) 180f else 0f)
     val growth = LocalGrowth.current
     val still by remember(growth) { derivedStateOf { growth == null || growth.shown() == 1f } }
@@ -211,19 +286,21 @@ private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictur
                 Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.appears().size(20.dp).rotate(turn))
             }
         }
-        SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
-            Text(mail.subject.ifBlank { "(no subject)" }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value).semantics { heading() })
-        }
+        // In a conversation it is above all mails.
+        if (!state.conversations) Subject(mail)
         // The button's own padding makes up the rest of the edge.
         if (details) Row(Modifier.appears().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SelectionContainer(Modifier.weight(1f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Detail("To", mail.to.joinToString("\n") { it.full })
-                    Detail("Cc", state.body?.cc.orEmpty().joinToString("\n") { it.full })
+                    Detail("Cc", body?.cc.orEmpty().joinToString("\n") { it.full })
                     Detail("Date", DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
                 }
             }
-            if (onHidePictures != null) TextButton(onClick = onHidePictures) { Text("Hide pictures") }
+            Column(horizontalAlignment = Alignment.End) {
+                if (onHidePictures != null) TextButton(onClick = onHidePictures) { Text("Hide pictures") }
+                if (onFold != null) TextButton(onClick = onFold) { Text("Close this mail") }
+            }
         }
         FlowRow(Modifier.appears().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             state.labelsOf(mail).forEach { label ->
@@ -276,17 +353,22 @@ private fun ShowPictures(suspect: Boolean, onShow: () -> Unit) {
 /**
  * Shows untrusted mail. Scripts never run, and until the user allows pictures nothing is loaded from the internet,
  * because that would tell the sender that the mail was opened. Pictures that came with the mail are always there, from [enclosed].
- * Links open in the browser.
+ * Links open in the browser. The [whole] mail is as high as its text, for a page that scrolls by itself.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MailPage(body: MailBody, pictures: Boolean, enclosed: (String, String) -> ByteArray?, modifier: Modifier) {
+private fun MailPage(body: MailBody, pictures: Boolean, enclosed: (String, String) -> ByteArray?, modifier: Modifier, whole: Boolean = false) {
     val page = mailPage(body, pictures)
     AndroidView(
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                if (whole) {
+                    // Also tells it to ignore heights in percent of the screen, or the mail could grow forever.
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    isVerticalScrollBarEnabled = false
+                }
                 settings.apply {
                     javaScriptEnabled = false
                     allowFileAccess = false

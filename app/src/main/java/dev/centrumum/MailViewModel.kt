@@ -1,7 +1,12 @@
 package dev.centrumum
 
 import android.app.Application
+import android.net.Uri
+import android.text.Html
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -12,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 data class MailState(
     val signedIn: Boolean,
@@ -48,8 +54,10 @@ data class MailState(
 
     fun labelsOf(mail: Mail) = labels.filter { it.id in mail.labels }
 
-    /** Whether [mail] is in the spam folder. Suspects and notifications can be opened while it is shown, but are in the inbox. */
-    fun isSpam(mail: Mail) = mails.firstOrNull { it.id == mail.id }?.let(::folderOf)?.system == SPAM
+    /** Whether [mail] is in this [system] folder. Suspects and notifications can be opened while it is shown, but are in the inbox. */
+    fun isIn(mail: Mail, system: String) = mails.firstOrNull { it.id == mail.id }?.let(::folderOf)?.system == system
+
+    fun isSpam(mail: Mail) = isIn(mail, SPAM)
 
     /** In the spam folder, or still in the inbox but caught by the filter. */
     fun isSuspect(mail: Mail) = isSpam(mail) || caught.any { it.mail.isSame(mail) }
@@ -63,6 +71,18 @@ data class MailState(
     fun canRemember(mail: Mail) = !isSuspect(mail) && mail.from.email !in setOf("", email)
 }
 
+/** The mail being written. Compose state instead of a flow, or fast typing would jump. Only changed on the main thread. */
+class Writing(val id: String, val original: String?) {
+    var draft by mutableStateOf(Draft())
+    /** An address that isn't finished yet. */
+    var typed by mutableStateOf("")
+    var ready by mutableStateOf(false)
+    /** Being sent. */
+    var busy by mutableStateOf(false)
+    /** What is stored, or what there was at the start. */
+    var saved = draft
+}
+
 class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private val settings = (app as App).settings
     private val api = (app as App).api
@@ -74,6 +94,20 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private var reading: Job? = null
     private var older: Job? = null
     private var extras: Job? = null
+    var writing by mutableStateOf<Writing?>(null)
+        private set
+    /** The drafts on this phone. */
+    var drafts by mutableStateOf(emptyList<Kept>())
+        private set
+    /** The draft that was just discarded, until it's too late to undo. */
+    var discarded by mutableStateOf<Kept?>(null)
+        private set
+    /** Whom a new mail can go to, the likely ones first. */
+    var people by mutableStateOf(emptyList<Person>())
+        private set
+    private var preparing: Job? = null
+    /** The user's own name. */
+    private var name = ""
 
     init {
         if (settings.signedIn) start()
@@ -82,6 +116,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun start() {
         // Before any mail opens, because pictures depend on it.
         showFilter()
+        attempt { showDrafts() }
         CheckService.schedule(app)
         refresh()
         check()
@@ -95,6 +130,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             val token = settings.token
             settings.forget()
             settings.token = token
+            forgetWriting()
         }
         settings.saveAccount(address, password)
         _state.value = MailState(signedIn = true, email = address)
@@ -108,6 +144,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         older?.cancel()
         extras?.cancel()
         settings.forget()
+        forgetWriting()
         logos.clear()
         _state.value = MailState(signedIn = false, email = "")
     }
@@ -146,13 +183,6 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun loadExtras() {
         extras?.cancel()
         extras = viewModelScope.launch {
-            suspend fun quietly(work: suspend () -> Unit) = try {
-                work()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("Centrumum", "Couldn't load labels or storage", e)
-            }
             quietly { api.labels().let { labels -> _state.update { it.copy(labels = labels) } } }
             quietly { api.storage().let { storage -> _state.update { it.copy(storage = storage) } } }
         }
@@ -198,6 +228,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, logos = settings.logos, pictureSenders = settings.pictureSenders) }
 
     fun open(mail: Mail) {
+        if (_state.value.isIn(mail, DRAFTS)) return editDraft(mail)
         checker.dismiss(mail)
         reading?.cancel()
         _state.update { it.copy(open = mail, body = null, bodyError = null) }
@@ -216,6 +247,180 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(bodyError = e.message ?: "Couldn't load this mail") }
             }
         }
+    }
+
+    fun write() = compose { Draft() }
+
+    fun reply(mail: Mail, body: MailBody, all: Boolean) = compose { replyTo(mail, body, settings.email, all) }
+
+    fun forward(mail: Mail, body: MailBody) = compose { forward(mail, body, files(mail, body)) }
+
+    fun continueDraft(kept: Kept) = compose(kept.id, kept.original) { kept.draft }
+
+    /** One from Centrum's own drafts folder. */
+    private fun editDraft(mail: Mail) = compose(original = mail.id) {
+        val body = api.body(mail.id)
+        val (text, quote) = if (body.html) splitQuote(body.text) else body.text to ""
+        Draft(
+            recipients = mail.to.map { Recipient(it) } + body.cc.map { Recipient(it, Kind.CC) } + body.bcc.map { Recipient(it, Kind.BCC) },
+            subject = mail.subject,
+            // ponytail: drafts from other apps lose bold and the like, keep the HTML if this app ever gets formatting
+            text = if (body.html) Html.fromHtml(text, Html.FROM_HTML_MODE_COMPACT).toString().replace('\u00a0', ' ').trimEnd() else text,
+            quote = quote,
+            files = files(mail, body),
+        )
+    }
+
+    private suspend fun files(mail: Mail, body: MailBody) = body.attachments.map { file ->
+        val name = safeName(file.name)
+        Enclosed(name, fileType(name), api.attachment(mail.id, file.id) { it.readBytes() })
+    }
+
+    /** Opens the editor right away, and fills it once [make] has loaded everything. */
+    private fun compose(id: String = UUID.randomUUID().toString(), original: String? = null, make: suspend () -> Draft) {
+        if (writing != null) return
+        val now = Writing(id, original)
+        writing = now
+        preparing = attempt {
+            val known = withContext(Dispatchers.Default) { people() }
+            if (known.isNotEmpty()) people = known
+            try {
+                now.draft = withContext(Dispatchers.Default) { make() }
+                now.saved = now.draft
+                now.ready = true
+            } finally {
+                if (!now.ready && writing === now) writing = null
+            }
+        }
+    }
+
+    /** People the user wrote to, then everyone else who wrote. Spam is left out. */
+    private fun people(): List<Person> {
+        val state = _state.value
+        val lessons = settings.lessons()
+        val seen = (state.mails + lessons?.inbox.orEmpty()).filter { !state.isSuspect(it) }
+        val named = seen.flatMap { listOf(it.from) + it.to }.filter { it.name.isNotBlank() }.associateBy { it.email }
+        val known = lessons?.known.orEmpty().map { named[it] ?: Person("", it) }
+        return (known + people + seen.map { it.from }).filter { isAddress(it.email) }.distinctBy { it.email }
+    }
+
+    fun attach(files: List<Uri>) {
+        val now = writing ?: return
+        attempt {
+            val added = withContext(Dispatchers.IO) { files.map { readFile(app, it) } }
+            now.draft = now.draft.copy(files = now.draft.files + added)
+        }
+    }
+
+    /** Turns what was typed into a recipient. False if that isn't an address. */
+    fun finishTyping(): Boolean {
+        val now = writing ?: return false
+        val (found, rest) = takeAddresses(now.typed + " ")
+        if (found.isNotEmpty()) addRecipients(found.map { address -> people.firstOrNull { it.email == address } ?: Person("", address) })
+        if (found.isNotEmpty() || now.typed.isBlank()) now.typed = rest.trim()
+        return now.typed.isEmpty()
+    }
+
+    fun addRecipients(new: List<Person>) {
+        val now = writing ?: return
+        now.draft = now.draft.copy(recipients = (now.draft.recipients + new.map { Recipient(it) }).distinctBy { it.person.email })
+    }
+
+    fun send() {
+        val now = writing?.takeIf { it.ready && !it.busy } ?: return
+        val problem = if (!finishTyping()) "“${now.typed.trim()}” isn't an email address" else if (now.draft.recipients.isEmpty()) "Add who it is for first" else null
+        if (problem != null) return _state.update { it.copy(message = problem) }
+        now.busy = true
+        attempt {
+            try {
+                api.send(me(), now.draft)
+            } finally {
+                now.busy = false
+            }
+            writing = null
+            _state.update { it.copy(message = "Sent") }
+            removeDraft(now.id)
+            now.original?.let { quietly { trash(it) } }
+            if (_state.value.folder?.system in setOf(SENT, DRAFTS)) refresh()
+        }
+    }
+
+    fun closeWriting() {
+        val now = writing ?: return
+        if (now.busy) return
+        if (now.ready) finishTyping()
+        preparing?.cancel()
+        writing = null
+        if (now.ready && now.draft != now.saved) attempt {
+            keep(now)
+            if (now.draft != Draft()) _state.update { it.copy(message = "Saved to drafts") }
+        }
+    }
+
+    /** In case Android ends the app in the background. */
+    fun keepDraft() {
+        val now = writing?.takeIf { it.ready } ?: return
+        if (now.draft != now.saved) attempt { keep(now) }
+    }
+
+    fun discardDraft() {
+        val now = writing?.takeIf { it.ready && !it.busy } ?: return
+        writing = null
+        attempt {
+            removeDraft(now.id)
+            if (now.draft != Draft()) discarded = Kept(now.id, null, System.currentTimeMillis(), now.draft)
+            now.original?.let {
+                trash(it)
+                refresh()
+            }
+        }
+    }
+
+    fun undoDiscard() {
+        val kept = discarded ?: return
+        discarded = null
+        attempt {
+            withContext(Dispatchers.IO) { settings.saveDraft(kept) }
+            showDrafts()
+            continueDraft(kept)
+        }
+    }
+
+    fun discardShown() { discarded = null }
+
+    private suspend fun keep(now: Writing) {
+        val draft = now.draft
+        if (draft == Draft()) return removeDraft(now.id)
+        withContext(Dispatchers.IO) { settings.saveDraft(Kept(now.id, now.original, System.currentTimeMillis(), draft)) }
+        now.saved = draft
+        showDrafts()
+    }
+
+    private suspend fun removeDraft(id: String) {
+        withContext(Dispatchers.IO) { settings.deleteDraft(id) }
+        showDrafts()
+    }
+
+    private suspend fun showDrafts() { drafts = withContext(Dispatchers.IO) { settings.drafts } }
+
+    private suspend fun trash(id: String) = api.move(listOf(id), (_state.value.folders.firstOrNull { it.system == TRASH } ?: error("There is no trash folder")).id)
+
+    /** Centrum's API doesn't know the user's name, but their last sent mail does. */
+    private suspend fun me(): Person {
+        if (name.isEmpty()) quietly {
+            val sent = _state.value.folders.firstOrNull { it.system == SENT } ?: return@quietly
+            name = api.mails(sent.id).firstOrNull { it.from.email == settings.email && it.from.name.isNotBlank() }?.from?.name.orEmpty()
+        }
+        return Person(name, settings.email)
+    }
+
+    private fun forgetWriting() {
+        preparing?.cancel()
+        writing = null
+        people = emptyList()
+        drafts = emptyList()
+        discarded = null
+        name = ""
     }
 
     fun close() {
@@ -336,16 +541,32 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         showFilter()
     }
 
-    private fun run(work: suspend () -> Unit): Job = viewModelScope.launch {
+    private fun run(work: suspend () -> Unit): Job = attempt {
         try {
             withContext(Dispatchers.Default) { work() }
+        } finally {
+            _state.update { it.copy(loading = false) }
+        }
+    }
+
+    /** Stays on the main thread. */
+    private fun attempt(work: suspend () -> Unit): Job = viewModelScope.launch {
+        try {
+            work()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             failed(e)
-        } finally {
-            _state.update { it.copy(loading = false) }
         }
+    }
+
+    private suspend fun quietly(work: suspend () -> Unit) = try {
+        work()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("Centrumum", "Something in the background failed", e)
+        Unit
     }
 
     private fun failed(e: Exception) {

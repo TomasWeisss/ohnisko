@@ -45,6 +45,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -128,6 +129,11 @@ fun MailUi(vm: MailViewModel) {
             vm.savedShown()
         }
     }
+    LaunchedEffect(vm.discarded) {
+        if (vm.discarded == null) return@LaunchedEffect
+        val tapped = snackbar.showSnackbar("Draft discarded", actionLabel = "Undo", duration = SnackbarDuration.Long)
+        if (tapped == SnackbarResult.ActionPerformed) vm.undoDiscard() else vm.discardShown()
+    }
     Surface(Modifier.fillMaxSize()) {
         when {
             !state.signedIn -> SignIn(state, vm::signIn)
@@ -135,9 +141,10 @@ fun MailUi(vm: MailViewModel) {
                 MailList(vm, state, onSettings = { settings = true })
                 if (settings) FilterScreen(state, vm, onClose = { settings = false })
                 state.open?.let { Reader(it, state, vm) }
+                vm.writing?.let { Composer(it, state, vm) }
             }
         }
-        Box(Modifier.fillMaxSize().imePadding().padding(bottom = 24.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) }
+        Box(Modifier.fillMaxSize().imePadding().padding(bottom = 104.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) }
     }
 }
 
@@ -245,7 +252,12 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
             }
         },
     ) {
-        Scaffold(topBar = {
+        Scaffold(floatingActionButton = {
+            if (chosen.isEmpty()) FloatingActionButton(onClick = {
+                focus.clearFocus()
+                vm.write()
+            }) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
+        }, topBar = {
             if (chosen.isNotEmpty()) SelectionBar(chosen, state, vm) { selected = emptyList() } else SearchBar(
                 typed, onType = { typed = it }, hint = if (state.label == null) "Search this folder" else "Search this label",
                 active = searching || typed.isNotEmpty(), onFocus = { searching = it },
@@ -261,7 +273,7 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
             )
         }) { padding ->
             PullToRefreshBox(isRefreshing = state.loading, onRefresh = { vm.refresh(); vm.check() }, modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 88.dp)) {
                     (state.label?.name ?: state.folder?.name)?.let { name ->
                         item(key = "name") {
                             Text(
@@ -270,7 +282,14 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
                             )
                         }
                     }
-                    if (state.mails.isEmpty() && !state.loading) item {
+                    val drafts = if (state.folder?.system == DRAFTS && state.search.isEmpty()) vm.drafts else emptyList()
+                    items(drafts, key = { "draft ${it.id}" }) { kept ->
+                        MailRow(kept.mail, toMe = false, Modifier.animateItem(), note = "Only on this phone") {
+                            focus.clearFocus()
+                            vm.continueDraft(kept)
+                        }
+                    }
+                    if (state.mails.isEmpty() && drafts.isEmpty() && !state.loading) item {
                         Text(
                             if (state.search.isEmpty()) "Nothing here" else "Nothing found",
                             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
@@ -279,7 +298,7 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
                     }
                     items(state.mails, key = { it.id }) { mail ->
                         MailRow(
-                            mail, toMe = state.folderOf(mail)?.system != SENT, Modifier.animateItem(), labels = state.labelsOf(mail),
+                            mail, toMe = state.folderOf(mail)?.system !in setOf(SENT, DRAFTS), Modifier.animateItem(), labels = state.labelsOf(mail),
                             logos = if (state.showsLogo(mail)) vm.logos else null,
                             selected = if (chosen.isEmpty()) null else mail.id in selected, onLongClick = { toggle(mail) },
                         ) {
@@ -387,7 +406,7 @@ private fun Folder.icon(filled: Boolean) = when (system) {
     SPAM -> if (filled) R.drawable.ic_spam else R.drawable.ic_spam_outline
     BULK -> if (filled) R.drawable.ic_inbox else R.drawable.ic_inbox_outline
     SENT -> if (filled) R.drawable.ic_send else R.drawable.ic_send_outline
-    "drafts" -> if (filled) R.drawable.ic_edit else R.drawable.ic_edit_outline
+    DRAFTS -> if (filled) R.drawable.ic_edit else R.drawable.ic_edit_outline
     else -> if (filled) R.drawable.ic_folder else R.drawable.ic_folder_outline
 }
 
@@ -513,6 +532,8 @@ fun PredictiveBack(onBack: () -> Unit, content: @Composable (Modifier) -> Unit) 
                 progress.snapTo(it.progress)
             }
             onBack()
+            // The page can stay open, for example when a draft couldn't be saved.
+            scope.launch { progress.animateTo(0f) }
         } catch (e: CancellationException) {
             scope.launch { progress.animateTo(0f) }
             throw e

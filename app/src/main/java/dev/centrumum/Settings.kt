@@ -16,6 +16,7 @@ class Settings(context: Context) {
     private val caughtFile = File(context.filesDir, "caught.json")
     private val markedFile = File(context.filesDir, "marked.json")
     private val lessonsFile = File(context.filesDir, "lessons.json")
+    private val draftsFolder = File(context.filesDir, "drafts")
 
     val email get() = prefs.getString("email", "").orEmpty()
     val password get() = secrets.get("password")
@@ -43,6 +44,7 @@ class Settings(context: Context) {
         caughtFile.delete()
         lessonsFile.delete()
         markedFile.delete()
+        draftsFolder.deleteRecursively()
     }
 
     /** Off at first: the filter then only notes what it would do. */
@@ -128,6 +130,21 @@ class Settings(context: Context) {
         write(markedFile, JSONObject().put("marked", JSONArray((if (spam) mails + others else others).sortedByDescending { it.time }.take(1000).map { it.toJson() })))
         dropLessons()
     }
+
+    /** Mail that isn't sent yet, newest first. */
+    @get:Synchronized
+    val drafts: List<Kept>
+        get() = draftsFolder.listFiles().orEmpty().filter { it.extension == "json" }
+            .mapNotNull { file -> read(file)?.let { runCatching { kept(it) }.getOrNull() } }.sortedByDescending { it.time }
+
+    @Synchronized
+    fun saveDraft(kept: Kept) {
+        draftsFolder.mkdirs()
+        write(File(draftsFolder, "${kept.id}.json"), kept.toJson())
+    }
+
+    @Synchronized
+    fun deleteDraft(id: String) { File(draftsFolder, "$id.json").delete() }
 
     private fun read(file: File) = runCatching { JSONObject(file.readText()) }.getOrNull()
 

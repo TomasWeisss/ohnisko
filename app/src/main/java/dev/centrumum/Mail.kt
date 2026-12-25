@@ -43,7 +43,7 @@ data class Mail(
         .put("labels", labels.joinToString(",")).put("folder-id", folder)
 }
 
-data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<Attachment>)
+data class MailBody(val html: Boolean, val text: String, val cc: List<Person>, val attachments: List<Attachment>, val bcc: List<Person> = emptyList())
 
 /** [size] is in bytes, or 0 if unknown. */
 data class Attachment(val id: String, val name: String, val size: Long)
@@ -51,6 +51,7 @@ data class Attachment(val id: String, val name: String, val size: Long)
 /** Centrum's names for its own folders. */
 const val INBOX = "inbox"
 const val SENT = "sent"
+const val DRAFTS = "drafts"
 const val TRASH = "trash"
 const val SPAM = "spam"
 
@@ -91,17 +92,22 @@ fun fileSize(bytes: Long) = when {
 
 fun mailBody(o: JSONObject) = MailBody(
     html = o.flag("has-html"),
-    text = o.text("body"),
+    text = if (o.flag("has-html")) o.text("body") else plainText(o.text("body")),
     cc = o.persons("cc"),
+    bcc = o.persons("bcc"),
     attachments = o.optJSONArray("att").objects()
         .map { Attachment(it.text("id"), plainName(it.text("filename").ifEmpty { it.text("name") }), it.text("size").toLongOrNull() ?: 0) }.filter { it.name.isNotEmpty() },
 )
 
 /** Centrum sends file names escaped for a web page, such as "gibby\&#039;s guide.pdf". */
-internal fun plainName(name: String) = name
+internal fun plainName(name: String) = unescape(name).replace("\\'", "'").replace("\\\"", "\"")
+
+/** Mail without HTML comes ready for a web page too, with a tag at every line end. */
+internal fun plainText(text: String) = unescape(text.replace(Regex("<br ?/?>(\\r?\\n)?"), "\n"))
+
+internal fun unescape(text: String) = text
     .replace(Regex("&#(\\d{1,5});")) { it.groupValues[1].toInt().toChar().toString() }
     .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-    .replace("\\'", "'").replace("\\\"", "\"")
 
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 

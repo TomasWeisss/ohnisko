@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +26,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +73,8 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                     },
                 )
             },
+            // Answering spam tells the sender that the address works.
+            bottomBar = { state.body?.takeIf { !state.isSpam(mail) }?.let { Answers(mail, it, state, vm) } },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 val body = state.body
@@ -94,6 +99,16 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             }
         }
     }
+}
+
+@Composable
+private fun Answers(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel) = Row(
+    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    val several = remember(mail, body) { replyTo(mail, body, state.email, all = true).recipients.size > replyTo(mail, body, state.email, all = false).recipients.size }
+    FilledTonalButton(onClick = { vm.reply(mail, body, all = false) }, modifier = Modifier.weight(1f)) { Text("Reply", maxLines = 1) }
+    if (several) FilledTonalButton(onClick = { vm.reply(mail, body, all = true) }, modifier = Modifier.weight(1f)) { Text("Reply all", maxLines = 1) }
+    FilledTonalButton(onClick = { vm.forward(mail, body) }, modifier = Modifier.weight(1f)) { Text("Forward", maxLines = 1) }
 }
 
 /** Who wrote what and when. A tap on the sender shows the rest. */

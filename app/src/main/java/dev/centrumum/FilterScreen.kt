@@ -110,7 +110,7 @@ fun FilterScreen(state: MailState, vm: MailViewModel, onClose: () -> Unit) {
         }
     }
     if (suspects) Suspects(state.caught, vm) { suspects = false }
-    if (signingOut) Confirm("Sign out?", "This also deletes what the filter learned on this phone. Your mail stays on Centrum.", "Sign out", { signingOut = false }) {
+    if (signingOut) Confirm("Sign out?", "This also deletes your drafts and what the filter learned on this phone. Your other mail stays on Centrum.", "Sign out", { signingOut = false }) {
         onClose()
         vm.signOut()
     }

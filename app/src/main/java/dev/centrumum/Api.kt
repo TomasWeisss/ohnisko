@@ -9,8 +9,10 @@ import org.json.JSONObject
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
+import java.util.UUID
 
 class HttpError(val code: Int) : IOException("Centrum answered with error $code")
 
@@ -26,7 +28,7 @@ class Api(private val settings: Settings) {
 
     suspend fun signIn(email: String, password: String) {
         val answer = try {
-            withContext(Dispatchers.IO) { request("POST", "$MOBILE/user/login", JSONObject().put("email", email).put("password", password), null, ::text) }
+            withContext(Dispatchers.IO) { request("POST", "$MOBILE/user/login", Payload(JSONObject().put("email", email).put("password", password)), null, ::text) }
         } catch (e: HttpError) {
             throw if (e.code in 400..404) SignInFailed() else e
         }
@@ -92,9 +94,49 @@ class Api(private val settings: Settings) {
         }
     }
 
-    private suspend fun call(method: String, path: String, body: JSONObject? = null) = call(method, path, body, ::text)
+    suspend fun send(from: Person, draft: Draft) {
+        // For drafts Centrum reports errors that aren't true, so an error here doesn't prove that nothing was sent.
+        val answer = try {
+            JSONObject(post(from, draft))
+        } catch (_: SocketTimeoutException) {
+            throw IOException("Centrum didn't answer in time. Look into the sent mail before you try again")
+        }
+        if (answer.optString("status") != "ok") throw IOException("Centrum reported a problem. Look into the sent mail before you try again")
+    }
 
-    private suspend fun <T> call(method: String, path: String, body: JSONObject? = null, read: (InputStream) -> T): T = withContext(Dispatchers.IO) {
+    /**
+     * There is also sendmail/emldraft. It stores the draft but still answers with an error and without an id, so every save
+     * would add another copy. That is why [Settings.drafts] keeps them.
+     */
+    private suspend fun post(from: Person, draft: Draft): String {
+        val account = JSONObject(call("GET", "sendmail"))
+        // Centrum's app shows a captcha here, which only works in that app.
+        if (account.optBoolean("locked") || account.optBoolean("spammer")) {
+            throw IOException("Centrum wants to know that you aren't a robot. Send one mail from its own app or website, then try again")
+        }
+        val fields = mapOf("from" to from.email, "to" to draft.recipients.joinToString(",") { it.person.email }, "recaptcha_token" to "")
+        val body = withContext(Dispatchers.Default) { form(fields, eml(from, draft)) }
+        return try {
+            call("POST", "sendmail", body, ::text)
+        } catch (e: HttpError) {
+            throw if (e.code == 413) IOException("This mail is too large for Centrum") else e
+        }
+    }
+
+    private fun form(fields: Map<String, String>, eml: ByteArray): Payload {
+        val line = "form-${UUID.randomUUID()}"
+        val start = fields.map { (name, value) -> "--$line\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n" }.joinToString("") +
+            "--$line\r\nContent-Disposition: form-data; name=\"eml\"; filename=\"tmp.eml\"\r\nContent-Type: multipart/form-data\r\n\r\n"
+        return Payload("multipart/form-data; boundary=$line", start.toByteArray() + eml + "\r\n--$line--\r\n".toByteArray())
+    }
+
+    private class Payload(val type: String, val data: ByteArray) {
+        constructor(json: JSONObject) : this("application/json", json.toString().toByteArray())
+    }
+
+    private suspend fun call(method: String, path: String, body: JSONObject? = null) = call(method, path, body?.let(::Payload), ::text)
+
+    private suspend fun <T> call(method: String, path: String, body: Payload? = null, read: (InputStream) -> T): T = withContext(Dispatchers.IO) {
         val token = settings.token ?: renew(null)
         try {
             request(method, "$MAIL/$path", body, token, read)
@@ -121,18 +163,20 @@ class Api(private val settings: Settings) {
 
     private fun text(answer: InputStream) = answer.readBytes().decodeToString()
 
-    private fun <T> request(method: String, url: String, body: JSONObject?, token: String?, read: (InputStream) -> T): T {
+    private fun <T> request(method: String, url: String, body: Payload?, token: String?, read: (InputStream) -> T): T {
         val http = URL(url).openConnection() as HttpURLConnection
         try {
             http.requestMethod = method
             http.connectTimeout = 15_000
             http.readTimeout = 30_000
-            http.setRequestProperty("Content-Type", "application/json")
+            http.setRequestProperty("Content-Type", body?.type ?: "application/json")
             http.setRequestProperty("X-GMAPI-App", APP_KEY)
             if (token != null) http.setRequestProperty("X-GMAPI-Token", token)
             if (body != null) {
                 http.doOutput = true
-                http.outputStream.use { it.write(body.toString().toByteArray()) }
+                // Also keeps Android from quietly sending again when the connection drops, which could send a mail twice.
+                http.setFixedLengthStreamingMode(body.data.size)
+                http.outputStream.use { it.write(body.data) }
             }
             if (http.responseCode !in 200..299) throw HttpError(http.responseCode)
             return http.inputStream.use(read)

@@ -2,6 +2,7 @@ package dev.centrumum
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -87,7 +87,7 @@ fun Composer(now: Writing, state: MailState, vm: MailViewModel) {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            if (now.ready) Page(now, state, vm) else CircularProgressIndicator(Modifier.align(Alignment.Center))
+            Crossfade(now.ready) { ready -> if (ready) Page(now, state, vm) else Waiting() }
         }
     }
 }

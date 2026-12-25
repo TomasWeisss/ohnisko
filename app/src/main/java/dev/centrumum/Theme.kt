@@ -1,8 +1,13 @@
 package dev.centrumum
 
 import android.content.res.Resources
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -14,6 +19,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -25,6 +36,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /** The orange of Centrum's own app. */
 val ORANGE = Color(0xFFEF6600)
@@ -94,6 +106,17 @@ private fun deviceFont(role: String): FontFamily {
     )
 }
 
+/** Only shown when it takes a moment, or it would just flash. */
+@Composable
+fun Waiting() {
+    var long by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(300)
+        long = true
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { AnimatedVisibility(long, enter = fadeIn()) { CircularProgressIndicator() } }
+}
+
 /** A quiet button for the actions under a message. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -107,4 +130,3 @@ fun SmallIcon(icon: Int, description: String, onClick: () -> Unit) {
         )
     }
 }
-

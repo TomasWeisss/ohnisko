@@ -7,7 +7,11 @@ import android.text.format.DateUtils
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,17 +90,21 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             // Nothing to choose when the setting already shows them.
             val canChoose = body != null && body.html && !(state.allPictures && !state.isSuspect(mail)) && PICTURE.containsMatchIn(body.text)
             Header(mail, state, vm, onHidePictures = if (canChoose && pictures) ({ setPictures(false) }) else null)
-            when {
-                body != null -> {
+            Box(Modifier.fillMaxSize()) {
+                if (body != null) Column {
                     if (canChoose && !pictures) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
                     MailPage(body, pictures, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp))
                 }
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (state.bodyError == null) CircularProgressIndicator() else TextButton(onClick = { vm.open(mail) }) { Text("${state.bodyError}. Try again") }
-                }
+                NoText(body == null, state.bodyError) { vm.open(mail) }
             }
         }
     }
+}
+
+/** Fades out over the mail, because fading in a WebView is slow. */
+@Composable
+private fun NoText(visible: Boolean, error: String?, onRetry: () -> Unit) = AnimatedVisibility(visible, enter = EnterTransition.None, exit = fadeOut()) {
+    if (error == null) Waiting() else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TextButton(onClick = onRetry) { Text("$error. Try again") } }
 }
 
 @Composable
@@ -118,6 +126,7 @@ private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictur
     // In sent mail the sender is always the user, so there the recipients matter.
     var details by rememberSaveable(mail.id) { mutableStateOf(state.folderOf(mail)?.system == SENT) }
     val attachments = state.body?.attachments.orEmpty()
+    val turn by animateFloatAsState(if (details) 180f else 0f)
     Column(Modifier.animateContentSize()) {
         SelectionContainer(Modifier.padding(horizontal = 16.dp)) {
             Text(mail.subject.ifBlank { "(no subject)" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
@@ -144,7 +153,7 @@ private fun Header(mail: Mail, state: MailState, vm: MailViewModel, onHidePictur
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(shortTime(mail.time), color = quiet, style = MaterialTheme.typography.labelMedium)
-                Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp).rotate(if (details) 180f else 0f))
+                Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp).rotate(turn))
             }
         }
         if (details) SelectionContainer(Modifier.padding(start = 68.dp, end = 16.dp, bottom = 8.dp)) {

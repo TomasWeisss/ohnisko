@@ -6,6 +6,11 @@ import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -65,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -155,24 +161,33 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit) {
         },
     ) {
         Scaffold(floatingActionButton = {
-            if (chosen.isEmpty()) FloatingActionButton(onClick = {
-                focus.clearFocus()
-                vm.write()
-            }) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
+            AnimatedVisibility(chosen.isEmpty(), enter = scaleIn(), exit = scaleOut()) {
+                FloatingActionButton(onClick = {
+                    focus.clearFocus()
+                    vm.write()
+                }) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
+            }
         }, topBar = {
-            if (chosen.isNotEmpty()) SelectionBar(chosen, state, vm) { selected = emptyList() } else SearchBar(
-                typed, onType = { typed = it }, hint = if (state.label == null) "Search this folder" else "Search this label",
-                active = searching || typed.isNotEmpty(), onFocus = { searching = it },
-                onMenu = {
-                    focus.clearFocus()
-                    scope.launch { drawer.open() }
-                },
-                onSearch = {
-                    focus.clearFocus()
-                    vm.search(typed.trim())
-                },
-                onClose = endSearch,
-            )
+            Crossfade(chosen.isNotEmpty()) { selecting ->
+                if (selecting) {
+                    // While it fades out, a second tap must not do the same again.
+                    Box(if (chosen.isEmpty()) Modifier.ignoreTouches() else Modifier) {
+                        lastOf(chosen.ifEmpty { null })?.let { mails -> SelectionBar(mails, state, vm) { selected = emptyList() } }
+                    }
+                } else SearchBar(
+                    typed, onType = { typed = it }, hint = if (state.label == null) "Search this folder" else "Search this label",
+                    active = searching || typed.isNotEmpty(), onFocus = { searching = it },
+                    onMenu = {
+                        focus.clearFocus()
+                        scope.launch { drawer.open() }
+                    },
+                    onSearch = {
+                        focus.clearFocus()
+                        vm.search(typed.trim())
+                    },
+                    onClose = endSearch,
+                )
+            }
         }) { padding ->
             PullToRefreshBox(isRefreshing = state.loading, onRefresh = { vm.refresh(); vm.check() }, modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 88.dp)) {
@@ -366,17 +381,21 @@ fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Bool
     val colors = MaterialTheme.colorScheme
     val domain = if (logos == null) null else logoDomain(person.email)
     val logo by produceState<Logo?>(null, logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
+    val check by animateFloatAsState(if (checked) 1f else 0f)
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(if (checked) colors.primary else logo?.background ?: if (strong) colors.primaryContainer else colors.surfaceContainerHighest),
+        Modifier.size(40.dp).clip(CircleShape).background(logo?.background ?: if (strong) colors.primaryContainer else colors.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
-        else logo?.let {
+        logo?.let {
             Image(it.image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.requiredSize(40.dp * it.width, 40.dp * it.height))
         } ?: Text(
             person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
             color = if (strong) colors.onPrimaryContainer else colors.onSurfaceVariant, style = MaterialTheme.typography.titleMedium,
         )
+        // Grows over the rest.
+        if (check > 0f) Box(Modifier.matchParentSize().scale(check).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
+        }
     }
 }
 

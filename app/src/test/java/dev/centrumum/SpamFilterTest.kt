@@ -140,7 +140,7 @@ class SpamFilterTest {
 
     /** A label mixes folders, so each mail has to be looked up in its own. */
     @Test fun knowsTheFolderInsideALabel() {
-        val spam = Folder("9", "Spam", 0, 0, SPAM, 0)
+        val spam = Folder("9", "Spam", 0, SPAM, 0)
         val (bad, good) = listOf(mail("a@b.example", "Bad").copy(folder = "9"), mail("a@b.example", "Good").copy(folder = "1"))
         val state = MailState(true, "me@b.example", folders = listOf(spam), label = Label("3", "Work", 0), mails = listOf(bad, good))
         assertTrue(state.isSpam(bad))

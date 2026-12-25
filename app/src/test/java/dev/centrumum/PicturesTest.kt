@@ -19,7 +19,7 @@ class PicturesTest {
 
     @Test fun neverForSpam() {
         val on = state.copy(allPictures = true, pictureSenders = setOf("friend@example.com"))
-        assertFalse(on.copy(folder = Folder("9", "Spam", 0, 0, SPAM, 0), mails = listOf(friend)).showsPictures(friend))
+        assertFalse(on.copy(folder = Folder("9", "Spam", 0, SPAM, 0), mails = listOf(friend)).showsPictures(friend))
         assertFalse(on.copy(caught = listOf(Caught(friend, "test"))).showsPictures(friend))
     }
 

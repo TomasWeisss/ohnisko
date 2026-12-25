@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -73,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,6 +82,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -168,11 +171,13 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
         onStopOrDispose {}
     }
     var typed by rememberSaveable(state.search) { mutableStateOf(state.search) }
-    var searching by rememberSaveable { mutableStateOf(false) }
-    BackHandler(searching) {
-        searching = false
+    var searching by remember { mutableStateOf(false) }
+    val endSearch = {
+        typed = ""
+        focus.clearFocus()
         if (state.search.isNotEmpty()) vm.search("")
     }
+    BackHandler(searching || state.search.isNotEmpty(), endSearch)
     var selected by rememberSaveable(state.folder?.id, state.label?.id, state.search) { mutableStateOf(emptyList<String>()) }
     // Mail that is gone after a refresh is no longer selected.
     val chosen = state.mails.filter { it.id in selected }
@@ -203,9 +208,9 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
                             label = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             selected = folder.id == state.folder?.id,
                             icon = { Icon(painterResource(folder.icon), contentDescription = null) },
-                            badge = if (folder.unread > 0) ({ Text("${folder.unread} / ${folder.count}") }) else null,
+                            badge = if (folder.unread > 0) ({ Text("${folder.unread}") }) else null,
                             onClick = {
-                                searching = false
+                                typed = ""
                                 vm.openFolder(folder)
                                 scope.launch { drawer.close() }
                             },
@@ -222,7 +227,7 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
                             selected = label.id == state.label?.id,
                             icon = { Icon(painterResource(R.drawable.ic_label), contentDescription = null, tint = label.tint) },
                             onClick = {
-                                searching = false
+                                typed = ""
                                 vm.openLabel(label)
                                 scope.launch { drawer.close() }
                             },
@@ -243,34 +248,30 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
         },
     ) {
         Scaffold(topBar = {
-            if (chosen.isNotEmpty()) SelectionBar(chosen, state, vm) { selected = emptyList() } else TopAppBar(
-                title = {
-                    if (searching) TextField(
-                        typed, onValueChange = { typed = it }, placeholder = { Text("Search this folder") }, singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = {
-                            focus.clearFocus()
-                            vm.search(typed.trim())
-                        }),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) else Text(state.label?.name ?: state.folder?.name ?: "Centrumum", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (chosen.isNotEmpty()) SelectionBar(chosen, state, vm) { selected = emptyList() } else SearchBar(
+                typed, onType = { typed = it }, hint = if (state.label == null) "Search this folder" else "Search this label",
+                active = searching || typed.isNotEmpty(), onFocus = { searching = it },
+                onMenu = {
+                    focus.clearFocus()
+                    scope.launch { drawer.open() }
                 },
-                navigationIcon = { SmallIcon(R.drawable.ic_menu, "Folders") { scope.launch { drawer.open() } } },
-                actions = {
-                    if (searching) SmallIcon(R.drawable.ic_close, "Close search") {
-                        searching = false
-                        if (state.search.isNotEmpty()) vm.search("")
-                    } else SmallIcon(R.drawable.ic_search, "Search") { searching = true }
+                onSearch = {
+                    focus.clearFocus()
+                    vm.search(typed.trim())
                 },
+                onClose = endSearch,
             )
         }) { padding ->
             PullToRefreshBox(isRefreshing = state.loading, onRefresh = { vm.refresh(); vm.check() }, modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding() + 16.dp)) {
+                    (state.label?.name ?: state.folder?.name)?.let { name ->
+                        item(key = "name") {
+                            Text(
+                                name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+                            )
+                        }
+                    }
                     if (state.mails.isEmpty() && !state.loading) item {
                         Text(
                             if (state.search.isEmpty()) "Nothing here" else "Nothing found",
@@ -283,7 +284,11 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
                             mail, toMe = state.folderOf(mail)?.system != SENT, Modifier.animateItem(), labels = state.labelsOf(mail),
                             logos = if (state.showsLogo(mail)) vm.logos else null,
                             selected = if (chosen.isEmpty()) null else mail.id in selected, onLongClick = { toggle(mail) },
-                        ) { if (chosen.isEmpty()) vm.open(mail) else toggle(mail) }
+                        ) {
+                            // Or the keyboard would stay open over the mail.
+                            focus.clearFocus()
+                            if (chosen.isEmpty()) vm.open(mail) else toggle(mail)
+                        }
                     }
                     if (state.more) item(key = "more") {
                         LaunchedEffect(state.mails.size) { vm.loadMore() }
@@ -294,6 +299,26 @@ private fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit
         }
     }
 }
+
+/** Always there, so a tap is enough to type. [active] shows the button that ends the search. */
+@Composable
+private fun SearchBar(
+    text: String, onType: (String) -> Unit, hint: String, active: Boolean,
+    onFocus: (Boolean) -> Unit, onMenu: () -> Unit, onSearch: () -> Unit, onClose: () -> Unit,
+) = TextField(
+    text, onValueChange = onType, placeholder = { Text(hint) }, singleLine = true, shape = CircleShape,
+    leadingIcon = { SmallIcon(R.drawable.ic_menu, "Folders", onMenu) },
+    trailingIcon = if (active) ({ SmallIcon(R.drawable.ic_close, "Close search", onClose) }) else null,
+    colors = TextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+    ),
+    textStyle = MaterialTheme.typography.bodyLarge,
+    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+    // As high as the bar for selected mails, so the list doesn't jump.
+    modifier = Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
+)
 
 /** What can be done with the [chosen] mails, instead of the usual top bar. */
 @OptIn(ExperimentalMaterial3Api::class)

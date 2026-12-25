@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Base64
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -82,18 +83,32 @@ internal fun forward(mail: Mail, body: MailBody, files: List<Enclosed>) =
 private fun prefixed(prefix: String, subject: String, same: String) =
     if (Regex("^\\s*($same)\\s*:", RegexOption.IGNORE_CASE).containsMatchIn(subject)) subject else "$prefix: $subject"
 
-/** Without words, because nobody knows the language of the other side. */
-private fun quote(mail: Mail, body: MailBody): String {
-    val date = SimpleDateFormat("d. M. yyyy H:mm", Locale.ROOT).format(Date(mail.time))
+/**
+ * The earlier mail below the same lines as in Centrum's own app: in the language of the phone, with addresses instead of names, and
+ * a date without the time. Unlike that app it keeps the look of the mail, as Centrum's website does, and doesn't tell who got a Bcc.
+ */
+internal fun quote(mail: Mail, body: MailBody, language: String = Locale.getDefault().language): String {
     val all = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     val html = if (!body.html) textHtml(body.text) else body.text
         .replace(Regex("<(script|style|head|title)\\b.*?</\\1\\s*>", all), "")
         .replace(Regex("<!doctype[^>]*>|</?(html|body)\\b[^>]*>", all), "")
-    return "$QUOTE style=\"margin:16px 0 0;padding-left:12px;border-left:2px solid #ccc\">" +
-        "<p>${escape(mail.from.label)} &lt;${escape(mail.from.email)}&gt;, $date<br><b>${escape(mail.subject)}</b></p>$html</blockquote>"
+    val (title, from, to, date, subject) = when (language) {
+        "cs" -> listOf("____________ Původní zpráva: ___________", "Od", "Komu", "Datum", "Předmět")
+        "sk" -> listOf("____________ Pôvodná správa: ___________", "Od", "Komu", "Dátum", "Predmet")
+        else -> listOf("___________ Original message: ___________", "From", "To", "Date", "Subject")
+    }
+    val time = Calendar.getInstance().apply { timeInMillis = mail.time }
+    // Slovak has no months of its own there either.
+    val month = (if (language == "cs") CZECH_MONTHS else ENGLISH_MONTHS)[time.get(Calendar.MONTH)]
+    val lines = listOf(
+        title, "> $from: ${mail.from.email}", "> $to: ${(mail.to + body.cc).joinToString(", ") { it.email }}",
+        "> $date: ${time.get(Calendar.DAY_OF_MONTH)} $month ${time.get(Calendar.YEAR)}", "> $subject: ${mail.subject}", ">", "",
+    )
+    return "<br>\n" + lines.joinToString("") { escape(it) + "<br>\n" } + html
 }
 
-private const val QUOTE = "<blockquote"
+private val CZECH_MONTHS = listOf("ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince")
+private val ENGLISH_MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 internal fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
@@ -101,9 +116,9 @@ private fun textHtml(text: String) = escape(text).replace("\r\n", "\n").replace(
 
 internal fun Draft.html() = "<div>${textHtml(text)}</div>$quote"
 
-/** What [html] put together. The text can't contain the tag itself, because it is escaped. */
+/** The text and the quote of a draft from another app. */
 internal fun splitQuote(html: String): Pair<String, String> {
-    val at = html.indexOf(QUOTE, ignoreCase = true)
+    val at = html.indexOf("<blockquote", ignoreCase = true)
     return if (at < 0) html to "" else html.take(at) to html.drop(at)
 }
 

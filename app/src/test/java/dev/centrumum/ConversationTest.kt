@@ -53,7 +53,7 @@ class ConversationTest {
         assertEquals("Hi", shown("Hi<blockquote type=\"cite\">a</blockquote>"))
         assertEquals("Hi\n\n", shown("Hi\n\nOn Monday J wrote:\n> a\n>> b\n", html = false))
         val own = replyTo(mail(1, "x"), MailBody(false, "old", emptyList(), emptyList()), me.email, all = false).copy(text = "Hi").html()
-        assertEquals("<div>Hi</div>", shown(own))
+        assertEquals("<div>Hi", shown(own))
     }
 
     @Test fun showsEverythingWhenInDoubt() {

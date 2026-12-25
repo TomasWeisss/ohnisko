@@ -43,7 +43,25 @@ class DraftTest {
     @Test fun keepsTextAndQuoteApart() {
         val draft = replyTo(mail, body, me.email, all = false).copy(text = "a <blockquote> & b\nc")
         assertFalse("color:red" in draft.quote || "<body" in draft.quote)
-        assertEquals("<div>a &lt;blockquote&gt; &amp; b<br>\nc</div>" to draft.quote, splitQuote(draft.html()))
+        assertEquals("<div>a &lt;blockquote&gt; &amp; b<br>\nc</div>" + draft.quote, draft.html())
+        assertEquals("a" to "<blockquote>b</blockquote>", splitQuote("a<blockquote>b</blockquote>"))
+    }
+
+    @Test fun quotesLikeCentrum() {
+        val sent = mail.copy(subject = "a < b", time = 1_783_000_000_000)
+        val copied = body.copy(cc = listOf(jana), bcc = listOf(Person("", "secret@example.com")))
+        assertEquals(
+            "<br>\n____________ Původní zpráva: ___________<br>\n&gt; Od: jana@example.com<br>\n&gt; Komu: me@centrum.cz, petr@example.com, jana@example.com<br>\n" +
+                "&gt; Datum: 2 července 2026<br>\n&gt; Předmět: a &lt; b<br>\n&gt;<br>\n<br>\n<p>Ahoj</p>",
+            quote(sent, copied, "cs"),
+        )
+        // The app has to understand its own mail, as a forward and as an answer.
+        for (language in listOf("cs", "sk", "en")) {
+            val text = "<div>Hi</div>" + quote(sent, copied, language)
+            val found = forwarded("Fwd: x", MailBody(true, text, emptyList(), emptyList()))!!
+            assertEquals(listOf("<div>Hi", Person("", jana.email), "a < b", "<p>Ahoj</p>"), listOf(found.comment, found.from, found.subject, found.text))
+            assertEquals("<div>Hi", text.take(quoteStart("Re: x", MailBody(true, text, emptyList(), emptyList()), answer = true)!!))
+        }
     }
 
     @Test fun neverShowsBcc() {

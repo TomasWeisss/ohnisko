@@ -329,11 +329,31 @@ internal fun mailPage(body: MailBody, pictures: Boolean): String {
     // Android blocks http, but most pictures are also there over https.
     val rules = "default-src 'none'; img-src $from; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; upgrade-insecure-requests"
     val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\"><style>$STYLE${if (pictures) "" else BLOCKED}</style>"
-    return head + if (body.html) body.text.replace(VIEWPORT, "") else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
+    return head + if (body.html) fullWidth(body.text.replace(VIEWPORT, "")) else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
 }
 
 /** With a scale of its own, a wide mail would not be zoomed out to fit. */
 private val VIEWPORT = Regex("<meta\\b[^>]*\\bviewport\\b[^>]*>", RegexOption.IGNORE_CASE)
+
+private val PHONE_STYLE = Regex("@media[^{}]*max-(device-)?width[^{}]*\\{", RegexOption.IGNORE_CASE)
+private val PHONE_WIDTH = Regex("\\b(?<!min-)width\\s*:\\s*(3[01]\\d|320)px", RegexOption.IGNORE_CASE)
+
+/** Phones used to be 320 pixels wide, so in styles for phones that means the whole screen, and a bit less leaves space at the sides. */
+internal fun fullWidth(html: String): String {
+    val out = StringBuilder()
+    var done = 0
+    while (true) {
+        val start = PHONE_STYLE.find(html, done)?.range?.last ?: break
+        var depth = 0
+        val end = (start until html.length).firstOrNull {
+            if (html[it] == '{') depth++ else if (html[it] == '}') depth--
+            depth == 0
+        } ?: break
+        out.append(html, done, start).append(html.substring(start, end).replace(PHONE_WIDTH) { "width:calc(100vw - ${320 - it.groupValues[1].toInt()}px)" })
+        done = end
+    }
+    return out.append(html, done, html.length).toString()
+}
 
 /** The same as ic_image. */
 private const val ICON = "M19,5v14H5V5h14m0,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM14.14,11.86l-3,3.87L9,13.14 6,17h12l-3.86,-5.14z"

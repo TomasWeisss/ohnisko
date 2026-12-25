@@ -34,4 +34,13 @@ class MailTextTest {
         assertTrue("100vw" in mailPage(body, pictures = false))
         assertFalse("100vw" in mailPage(body, pictures = true))
     }
+
+    @Test
+    fun phoneStylesUseTheWholeScreen() {
+        assertEquals(
+            ".a{width:320px} @media only screen and (max-width: 320px) { .a{min-width:320px;max-width:calc(100vw - 0px);width:calc(100vw - 0px) !important} .b{width:calc(100vw - 20px);width:150px} } .c{width:300px}",
+            fullWidth(".a{width:320px} @media only screen and (max-width: 320px) { .a{min-width:320px;max-width:320px;width:320px !important} .b{width: 300px;width:150px} } .c{width:300px}"),
+        )
+        for (same in listOf("@media (min-width:690px){.a{width:320px}}", "@media (max-width:620px){.a{width:320px}", "<p>@media</p>")) assertEquals(same, fullWidth(same))
+    }
 }

@@ -138,7 +138,7 @@ internal fun eml(from: Person, draft: Draft, now: Date = Date()): ByteArray {
 
 /** Rough, but only for the few who read mail without HTML. */
 private fun htmlText(html: String) = unescape(
-    html.replace(Regex("\\s+"), " ").replace(Regex("<br\\b[^>]*> ?|</(p|div|tr|li|h\\d)\\s*>|<blockquote\\b[^>]*>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]*>"), "").replace("&nbsp;", " "),
+    html.replace(Regex("\\s+"), " ").replace(Regex("<br\\b[^>]*> ?|</(p|div|tr|li|h\\d)\\s*>|<blockquote\\b[^>]*>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]*>"), ""),
 ).trim()
 
 /** Text in plain letters and lines of at most 76 characters. */

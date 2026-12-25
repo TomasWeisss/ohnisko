@@ -67,7 +67,7 @@ fun mail(o: JSONObject) = Mail(
     from = o.persons("from").firstOrNull() ?: Person("", ""),
     to = o.persons("to"),
     subject = o.text("subject"),
-    preview = o.text("preview"),
+    preview = plainPreview(o.text("preview")),
     time = (o.text("recv-time").toLongOrNull() ?: 0) * 1000,
     seen = o.flag("seen"),
     answered = o.flag("answered"),
@@ -113,6 +113,14 @@ internal fun plainName(name: String) = unescape(name).replace("\\'", "'").replac
 /** Mail without HTML comes ready for a web page too, with a tag at every line end and around every web address. */
 internal fun plainText(text: String) = unescape(text.replace(Regex("<a href=\"([^\"]*)\"[^>]*>\\1</a>"), "$1").replace(Regex("<br ?/?>(\\r?\\n)?"), "\n"))
 
+private val MARKUP = Regex(
+    "<!--.*?(-->|\\z)|<(head|style|script)\\b.*?(</\\2\\s*>|\\z)|<![^>]*(>|\\z)|</?[a-z][a-z0-9:]*(\\s[^>]*|/)?(>|\\z)",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+
+/** Some senders put HTML into the plain text. Centrum cuts the preview off anywhere, also within a tag. */
+internal fun plainPreview(text: String) = if ('<' in text) text.replace(MARKUP, " ").replace(Regex("\\s+"), " ").trim() else text
+
 /** Where Centrum puts the pictures that came with a mail. They need the token, so the app has to load them. */
 internal const val ENCLOSED = "https://mailapi.centrum.cz/download/"
 private val ENCLOSED_PICTURE = Regex("${Regex.escape(ENCLOSED)}([0-9a-fA-F]+)/([0-9.]+)")
@@ -141,7 +149,7 @@ internal fun linked(text: String): String {
 
 internal fun unescape(text: String) = text
     .replace(Regex("&#(\\d{1,5});")) { it.groupValues[1].toInt().toChar().toString() }
-    .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    .replace("&nbsp;", " ").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 

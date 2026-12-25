@@ -326,9 +326,20 @@ private fun MailPage(body: MailBody, pictures: Boolean, enclosed: (String, Strin
 
 internal fun mailPage(body: MailBody, pictures: Boolean): String {
     val from = if (pictures) "data: https: http:" else "data: $ENCLOSED"
-    val rules = "default-src 'none'; img-src $from; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
-    // Without the maximum, wide lines made of a single dot would become squares.
-    val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\">" +
-        "<style>body{font-family:sans-serif;overflow-wrap:break-word;margin:16px}img{max-width:100%;height:auto;max-height:attr(height px,none)}</style>"
-    return head + if (body.html) body.text else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
+    // Android blocks http, but most pictures are also there over https.
+    val rules = "default-src 'none'; img-src $from; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; upgrade-insecure-requests"
+    val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\"><style>$STYLE</style>"
+    return head + if (body.html) body.text.replace(VIEWPORT, "") else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
 }
+
+/** With a scale of its own, a wide mail would not be zoomed out to fit. */
+private val VIEWPORT = Regex("<meta\\b[^>]*\\bviewport\\b[^>]*>", RegexOption.IGNORE_CASE)
+
+private const val STYLE =
+    // Grows with wide mail, or that would have no right margin. Long links must not make it grow, but in tables they would break after every letter.
+    "html{width:fit-content;min-width:100%}body{font-family:sans-serif;overflow-wrap:anywhere;margin:16px}table{overflow-wrap:break-word}" +
+        "img{max-width:100%}" +
+        // Without the maximum, wide lines made of a single dot would become squares. Cropped pictures keep their height.
+        "img:not([style*=object-fit]){height:auto;max-height:attr(height px,none)}" +
+        // In a table the percentage lets small icons and spacers shrink to nothing.
+        "img:not([style*=width]){min-width:min(attr(width px,0px),100px)}"

@@ -113,7 +113,7 @@ private fun Pages(state: MailState, vm: MailViewModel) {
         read = mail.id to row
         vm.open(mail)
     }
-    MailList(vm, state, onSettings = { settings = true }, onOpen = onOpen, onWrite = { button ->
+    MailList(vm, state, onSettings = { settings = true }, onSuspects = { suspects = true }, onOpen = onOpen, onWrite = { button ->
         vm.write()
         written = vm.writing to button
     })

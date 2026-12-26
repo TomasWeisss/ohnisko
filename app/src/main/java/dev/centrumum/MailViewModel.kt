@@ -88,6 +88,9 @@ data class MailState(
     /** In the spam folder, or still in the inbox but caught by the filter. */
     fun isSuspect(mail: Mail) = isSpam(mail) || caught.any { it.mail.isSame(mail) }
 
+    /** How many suspects the user still has to decide about. None are announced when the filter moves spam by itself. */
+    val toReview get() = if (!moveSpam && folder?.system == INBOX && label == null && search.isEmpty()) caught.size else 0
+
     fun showsPictures(mail: Mail) = !isSuspect(mail) && (allPictures || mail.from.email in pictureSenders)
 
     /** A logo would make spam look real. */

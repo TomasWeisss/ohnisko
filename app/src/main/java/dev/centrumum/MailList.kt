@@ -116,7 +116,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen: (Mail, Origin) -> Unit, onWrite: (Origin) -> Unit) {
+fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSuspects: () -> Unit, onOpen: (Mail, Origin) -> Unit, onWrite: (Origin) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -260,6 +260,12 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
                             }
                         }
                     }
+                    if (state.toReview > 0) item(key = "suspects") {
+                        SuspectsPill(state.toReview, enabled = chosen.isEmpty(), Modifier.animateItem()) {
+                            focus.clearFocus()
+                            onSuspects()
+                        }
+                    }
                     // There before its newest mail is known, so the list doesn't jump.
                     val bulk = if (state.folder?.system == INBOX && state.search.isEmpty()) state.folders.firstOrNull { it.system == BULK } else null
                     if (bulk != null) item(key = "bulk") {
@@ -286,6 +292,8 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onOpen
                         MailRow(
                             mail, toMe = state.folderOf(mail)?.system !in setOf(SENT, DRAFTS), Modifier.animateItem(), labels = state.labelsOf(mail),
                             logos = if (state.showsLogo(mail)) vm.logos else null,
+                            // In the spam folder it would be on every mail.
+                            suspect = !state.isSpam(mail) && state.isSuspect(mail),
                             selected = if (chosen.isEmpty()) null else mail.id in selected, onLongClick = { toggle(mail) },
                         ) { row ->
                             // Or the keyboard would stay open over the mail.
@@ -466,18 +474,19 @@ private fun DrawerItem(
     )
 }
 
-/** The logo of [person], or their first letter. No [logos] means none may be shown. */
+/** The logo of [person], or their first letter. No [logos] means none may be shown. A [suspect] gets a warning instead. */
 @Composable
-fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Boolean = false) {
+fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Boolean = false, suspect: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val domain = if (logos == null) null else logoDomain(person.email)
     val logo by produceState(if (domain == null) null else logos?.known(domain), logos, domain) { value = if (logos == null || domain == null) null else logos.get(domain) }
     val check by animateFloatAsState(if (checked) 1f else 0f)
     Box(
-        Modifier.size(40.dp).clip(CircleShape).background(logo?.background ?: if (strong) colors.primaryContainer else colors.surfaceContainerHighest),
+        Modifier.size(40.dp).clip(CircleShape).background(if (suspect) colors.errorContainer else logo?.background ?: if (strong) colors.primaryContainer else colors.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
-        logo?.let {
+        if (suspect) Icon(painterResource(R.drawable.ic_warning), contentDescription = "Suspected spam", tint = colors.onErrorContainer, modifier = Modifier.size(20.dp))
+        else logo?.let {
             Image(it.image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.requiredSize(40.dp * it.width, 40.dp * it.height))
         } ?: Text(
             person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?",
@@ -486,6 +495,22 @@ fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Bool
         // Grows over the rest.
         if (check > 0f) Box(Modifier.matchParentSize().scale(check).background(colors.primary, CircleShape), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = colors.onPrimary)
+        }
+    }
+}
+
+/** Leads to the [count] mails that the filter would have moved. */
+@Composable
+private fun SuspectsPill(count: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick, modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), enabled,
+        shape = CircleShape, color = colors.errorContainer, contentColor = colors.onErrorContainer,
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_warning), contentDescription = null, modifier = Modifier.size(18.dp))
+            Text("Suspected spam ($count)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text("Review", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -518,7 +543,7 @@ private fun BulkRow(folder: Folder, newest: Mail?, enabled: Boolean, onClick: ()
 @Composable
 fun MailRow(
     mail: Mail, toMe: Boolean = true, modifier: Modifier = Modifier, note: String? = null, labels: List<Label> = emptyList(), logos: Logos? = null,
-    selected: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: (Origin) -> Unit,
+    suspect: Boolean = false, selected: Boolean? = null, onLongClick: (() -> Unit)? = null, onClick: (Origin) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val row = remember { Origin() }
@@ -526,7 +551,7 @@ fun MailRow(
     SideEffect {
         row.look = {
             Box(Modifier.background(if (note == null) colors.surface else colors.surfaceContainer).background(tint)) {
-                RowContent(mail, toMe, note, labels, logos, checked = false) { Modifier.leaves(it) }
+                RowContent(mail, toMe, note, labels, logos, suspect, checked = false) { Modifier.leaves(it) }
             }
         }
     }
@@ -537,17 +562,17 @@ fun MailRow(
                 stateDescription = if (mail.seen) "Read" else "Unread"
                 if (selected != null) this.selected = selected
             },
-    ) { RowContent(mail, toMe, note, labels, logos, checked = selected == true) { row.mark(it) } }
+    ) { RowContent(mail, toMe, note, labels, logos, suspect, checked = selected == true) { row.mark(it) } }
 }
 
 /** [part] is for what has its own place in the open mail. */
 @Composable
-private fun RowContent(mail: Mail, toMe: Boolean, note: String?, labels: List<Label>, logos: Logos?, checked: Boolean, part: @Composable (String) -> Modifier) {
+private fun RowContent(mail: Mail, toMe: Boolean, note: String?, labels: List<Label>, logos: Logos?, suspect: Boolean, checked: Boolean, part: @Composable (String) -> Modifier) {
     val colors = MaterialTheme.colorScheme
     val person = if (toMe) mail.from else mail.to.firstOrNull() ?: mail.from
     val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(part("avatar")) { Avatar(person, logos, strong = !mail.seen, checked = checked) }
+        Box(part("avatar")) { Avatar(person, logos, strong = !mail.seen, checked = checked, suspect = suspect) }
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(part("person")))

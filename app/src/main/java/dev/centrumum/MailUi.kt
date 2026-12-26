@@ -39,7 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -57,13 +59,14 @@ fun MailUi(vm: MailViewModel) {
         }
     }
     val context = LocalContext.current
+    val resources = LocalResources.current
     LaunchedEffect(state.saved) {
         state.saved?.let {
-            val tapped = snackbar.showSnackbar("Saved to Downloads", actionLabel = "Open", duration = SnackbarDuration.Long)
+            val tapped = snackbar.showSnackbar(resources.getString(R.string.saved_to_downloads), actionLabel = resources.getString(R.string.open), duration = SnackbarDuration.Long)
             if (tapped == SnackbarResult.ActionPerformed) try {
                 context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, it.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             } catch (_: ActivityNotFoundException) {
-                snackbar.showSnackbar("No app on this phone opens ${it.name}")
+                snackbar.showSnackbar(resources.getString(R.string.no_app, it.name))
             }
             vm.savedShown()
         }
@@ -82,11 +85,11 @@ fun MailUi(vm: MailViewModel) {
         // Another message would use up the time to undo.
         snackbar.currentSnackbarData?.dismiss()
         // Goes away by itself once the mail is on its way.
-        if (snackbar.showSnackbar("Sending…", actionLabel = "Undo", duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed) vm.undoSend()
+        if (snackbar.showSnackbar(resources.getString(R.string.sending), actionLabel = resources.getString(R.string.undo), duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed) vm.undoSend()
     }
     LaunchedEffect(vm.discarded) {
         if (vm.discarded == null) return@LaunchedEffect
-        val tapped = snackbar.showSnackbar("Draft discarded", actionLabel = "Undo", duration = SnackbarDuration.Long)
+        val tapped = snackbar.showSnackbar(resources.getString(R.string.draft_discarded), actionLabel = resources.getString(R.string.undo), duration = SnackbarDuration.Long)
         if (tapped == SnackbarResult.ActionPerformed) vm.undoDiscard() else vm.discardShown()
     }
     Surface(Modifier.fillMaxSize()) {
@@ -145,20 +148,20 @@ private fun SignIn(state: MailState, onSignIn: (String, String) -> Unit) {
         Icon(painterResource(R.drawable.ic_mail), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
         Text("Centrumum", style = MaterialTheme.typography.headlineLarge)
         Text(
-            "Sign in with your Centrum account. The password is stored encrypted on this phone and only sent to Centrum.",
+            stringResource(R.string.sign_in_about),
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp),
         )
         OutlinedTextField(
-            email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true,
+            email, onValueChange = { email = it }, label = { Text(stringResource(R.string.email)) }, singleLine = true,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
         )
         OutlinedSecureTextField(
-            password, label = { Text("Password") },
+            password, label = { Text(stringResource(R.string.password)) },
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             onKeyboardAction = { submit() },
             modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
         )
-        Button(onClick = submit, enabled = ready) { Text(if (state.loading) "Signing in…" else "Sign in") }
+        Button(onClick = submit, enabled = ready) { Text(stringResource(if (state.loading) R.string.signing_in else R.string.sign_in)) }
     }
 }

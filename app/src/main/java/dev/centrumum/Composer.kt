@@ -52,6 +52,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -73,14 +74,14 @@ fun Composer(now: Writing, state: MailState, vm: MailViewModel) {
         topBar = {
             TopAppBar(
                 title = {},
-                navigationIcon = { SmallIcon(R.drawable.ic_back, "Save and close", vm::closeWriting) },
+                navigationIcon = { SmallIcon(R.drawable.ic_back, stringResource(R.string.save_and_close), vm::closeWriting) },
                 actions = {
                     if (now.ready) {
-                        SmallIcon(R.drawable.ic_delete_outline, "Discard", vm::discardDraft)
-                        SmallIcon(R.drawable.ic_attachment, "Attach files") { picker.launch(arrayOf("*/*")) }
+                        SmallIcon(R.drawable.ic_delete_outline, stringResource(R.string.discard), vm::discardDraft)
+                        SmallIcon(R.drawable.ic_attachment, stringResource(R.string.attach)) { picker.launch(arrayOf("*/*")) }
                     }
                     Button(onClick = vm::send, enabled = now.ready, modifier = Modifier.padding(start = 8.dp, end = 12.dp)) {
-                        Text("Send")
+                        Text(stringResource(R.string.send))
                     }
                 },
             )
@@ -110,7 +111,7 @@ private fun Page(now: Writing, state: MailState, vm: MailViewModel) {
         Recipients(now, vm, people)
         if (matches.isNotEmpty()) matches.forEach { person ->
             Row(
-                Modifier.fillMaxWidth().clickable(onClickLabel = "Add") {
+                Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.add)) {
                     now.typed = ""
                     vm.addRecipients(listOf(person))
                 }.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -127,22 +128,22 @@ private fun Page(now: Writing, state: MailState, vm: MailViewModel) {
             }
         }
         Field(
-            draft.subject, { now.draft = now.draft.copy(subject = it.replace('\n', ' ')) }, "Subject", MaterialTheme.typography.titleLarge,
+            draft.subject, { now.draft = now.draft.copy(subject = it.replace('\n', ' ')) }, stringResource(R.string.subject), MaterialTheme.typography.titleLarge,
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
             KeyboardActions(onNext = { text.requestFocus() }),
         )
         draft.files.forEach { file ->
-            Extra(R.drawable.ic_attachment, file.name, fileSize(file.data.size.toLong()), "Remove ${file.name}") {
+            Extra(R.drawable.ic_attachment, file.name, fileSize(file.data.size.toLong()), stringResource(R.string.remove_file, file.name)) {
                 now.draft = now.draft.copy(files = now.draft.files - file)
             }
         }
         Field(
-            draft.text, { now.draft = now.draft.copy(text = it) }, "Write something", MaterialTheme.typography.bodyLarge,
+            draft.text, { now.draft = now.draft.copy(text = it) }, stringResource(R.string.write_something), MaterialTheme.typography.bodyLarge,
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 160.dp).focusRequester(text),
             KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
-        if (draft.quote.isNotEmpty()) Extra(R.drawable.ic_mail_outline, "Earlier mail included", "", "Leave out the earlier mail") {
+        if (draft.quote.isNotEmpty()) Extra(R.drawable.ic_mail_outline, stringResource(R.string.earlier_mail), "", stringResource(R.string.remove_earlier_mail)) {
             now.draft = now.draft.copy(quote = "")
         }
     }
@@ -164,7 +165,7 @@ private fun Recipients(now: Writing, vm: MailViewModel, focus: FocusRequester) {
                 InputChip(
                     selected = false, onClick = { open = true },
                     label = { Text(recipient.person.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp)) },
-                    leadingIcon = if (recipient.kind == Kind.TO) null else ({ Text(recipient.kind.label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium) }),
+                    leadingIcon = if (recipient.kind == Kind.TO) null else ({ Text(stringResource(recipient.kind.text), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium) }),
                 )
                 DropdownMenu(open, onDismissRequest = { open = false }) {
                     if (recipient.person.name.isNotBlank()) Text(
@@ -173,7 +174,7 @@ private fun Recipients(now: Writing, vm: MailViewModel, focus: FocusRequester) {
                     )
                     Kind.entries.forEach { kind ->
                         DropdownMenuItem(
-                            text = { Text(kind.label) },
+                            text = { Text(stringResource(kind.text)) },
                             trailingIcon = if (kind == recipient.kind) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null) }) else null,
                             onClick = {
                                 open = false
@@ -182,13 +183,14 @@ private fun Recipients(now: Writing, vm: MailViewModel, focus: FocusRequester) {
                             modifier = Modifier.semantics { selected = kind == recipient.kind },
                         )
                     }
-                    DropdownMenuItem(text = { Text("Remove") }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.remove)) }, onClick = {
                         open = false
                         change(recipients - recipient)
                     })
                 }
             }
         }
+        val about = stringResource(R.string.recipients)
         var focused by remember { mutableStateOf(false) }
         Field(
             now.typed,
@@ -200,10 +202,10 @@ private fun Recipients(now: Writing, vm: MailViewModel, focus: FocusRequester) {
                     now.typed = rest
                 }
             },
-            if (recipients.isEmpty()) "Name or email" else "", MaterialTheme.typography.bodyLarge,
+            if (recipients.isEmpty()) stringResource(R.string.name_or_email) else "", MaterialTheme.typography.bodyLarge,
             // Small while not in use, or it would leave an empty line under the people.
             Modifier.widthIn(min = if (focused || recipients.isEmpty()) 120.dp else 40.dp).weight(1f).padding(vertical = 12.dp).focusRequester(focus)
-                .semantics { contentDescription = "Recipients" }
+                .semantics { contentDescription = about }
                 .onFocusChanged {
                     if (focused && !it.isFocused) vm.finishTyping()
                     focused = it.isFocused

@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared -->
+    <string name="no_subject">(bez predmetu)</string>
+    <string name="unknown_sender">Neznámy odosielateľ</string>
+    <string name="nobody_yet">Zatiaľ nikto</string>
+    <string name="cancel">Zrušiť</string>
+    <string name="back">Späť</string>
+    <string name="undo">Vrátiť späť</string>
+    <string name="remove">Odstrániť</string>
+    <string name="labels">Štítky</string>
+    <string name="settings">Nastavenia</string>
+    <string name="new_mail">Nová pošta</string>
+    <string name="suspected_spam">Možný spam</string>
+    <string name="mark_read">Označiť ako prečítané</string>
+    <string name="mark_unread">Označiť ako neprečítané</string>
+    <string name="mark_spam">Označiť ako spam</string>
+    <string name="not_spam">Nie je spam</string>
+    <string name="move_to_trash">Presunúť do koša</string>
+    <string name="to">Komu</string>
+    <string name="cc">Kópia</string>
+    <string name="bcc">Skrytá kópia</string>
+    <string name="date">Dátum</string>
+    <string name="subject">Predmet</string>
+
+    <!-- Sign-in -->
+    <string name="sign_in">Prihlásiť sa</string>
+    <string name="signing_in">Prihlasovanie…</string>
+    <string name="sign_in_about">Prihláste sa účtom Centrum. Heslo je v telefóne uložené zašifrované a posiela sa iba Centru.</string>
+    <string name="email">E-mail</string>
+    <string name="password">Heslo</string>
+
+    <!-- List of mails -->
+    <string name="write">Napísať</string>
+    <string name="folders">Priečinky</string>
+    <string name="search_folder">Hľadať v tomto priečinku</string>
+    <string name="search_label">Hľadať v tomto štítku</string>
+    <string name="close_search">Zavrieť vyhľadávanie</string>
+    <string name="clear_selection">Zrušiť výber</string>
+    <string name="select">Vybrať</string>
+    <string name="read">Prečítané</string>
+    <string name="unread">Neprečítané</string>
+    <plurals name="unread_count">
+        <item quantity="one">%d neprečítaná</item>
+        <item quantity="few">%d neprečítané</item>
+        <item quantity="many">%d neprečítanej</item>
+        <item quantity="other">%d neprečítaných</item>
+    </plurals>
+    <string name="has_attachment">Má prílohu</string>
+    <string name="nothing_here">Nič tu nie je</string>
+    <string name="nothing_found">Nič sa nenašlo</string>
+    <string name="only_on_phone">Iba v tomto telefóne</string>
+    <string name="storage_used">Využité %1$s z %2$s</string>
+    <string name="suspects_count">Možný spam (%d)</string>
+    <string name="review">Skontrolovať</string>
+    <string name="empty_trash">Vyprázdniť kôš</string>
+    <string name="empty_trash_title">Vyprázdniť kôš?</string>
+    <string name="empty_trash_about">Všetko v koši sa natrvalo odstráni, aj staršie správy, ktoré ešte nie sú načítané. Nedá sa to vrátiť späť.</string>
+    <string name="delete_for_good">Odstrániť natrvalo</string>
+
+    <!-- Reading -->
+    <string name="preview_from">Od: %s</string>
+    <string name="reply">Odpovedať</string>
+    <string name="reply_all">Odpovedať všetkým</string>
+    <string name="forward">Preposlať</string>
+    <plurals name="show_earlier">
+        <item quantity="one">Zobraziť %d staršiu správu</item>
+        <item quantity="few">Zobraziť %d staršie správy</item>
+        <item quantity="many">Zobraziť %d staršej správy</item>
+        <item quantity="other">Zobraziť %d starších správ</item>
+    </plurals>
+    <string name="show_mail">Zobraziť túto správu</string>
+    <string name="close_mail">Zavrieť túto správu</string>
+    <string name="show_quote">Zobraziť kópiu starších správ</string>
+    <string name="hide_quote">Skryť staršie správy</string>
+    <string name="show_details">Zobraziť podrobnosti</string>
+    <string name="hide_details">Skryť podrobnosti</string>
+    <string name="show_pictures">Zobraziť obrázky</string>
+    <string name="show_pictures_once">Raz zobraziť obrázky</string>
+    <string name="hide_pictures">Skryť obrázky</string>
+    <string name="suspect_warning">Varovanie, možný spam</string>
+    <string name="label">Štítok</string>
+    <string name="attachment">Príloha</string>
+    <string name="download">Stiahnuť</string>
+    <plurals name="and_more">
+        <item quantity="one">a %d ďalšia</item>
+        <item quantity="few">a %d ďalšie</item>
+        <item quantity="many">a %d ďalšej</item>
+        <item quantity="other">a %d ďalších</item>
+    </plurals>
+    <string name="forwarded">Preposlané · %s</string>
+    <string name="try_again">%s. Skúsiť znova</string>
+    <string name="invitation">Pozvánka</string>
+    <string name="repeats">Opakuje sa</string>
+    <string name="cancelled">Zrušené</string>
+    <string name="add_to_calendar">Pridať do kalendára</string>
+    <string name="no_calendar">V telefóne nie je žiadna aplikácia kalendára</string>
+
+    <!-- Writing -->
+    <string name="save_and_close">Uložiť a zavrieť</string>
+    <string name="discard">Zahodiť</string>
+    <string name="attach">Priložiť súbory</string>
+    <string name="send">Odoslať</string>
+    <string name="add">Pridať</string>
+    <string name="remove_file">Odstrániť %s</string>
+    <string name="write_something">Napíšte niečo</string>
+    <string name="earlier_mail">Vrátane predchádzajúcej správy</string>
+    <string name="remove_earlier_mail">Vynechať predchádzajúcu správu</string>
+    <string name="name_or_email">Meno alebo e-mail</string>
+    <string name="recipients">Príjemcovia</string>
+    <string name="not_an_address">„%s“ nie je e-mailová adresa</string>
+    <string name="no_recipients">Najprv pridajte príjemcu</string>
+    <string name="sending">Odosiela sa…</string>
+    <string name="sent">Odoslané</string>
+    <string name="saved_to_drafts">Uložené do konceptov</string>
+    <string name="draft_discarded">Koncept zahodený</string>
+
+    <!-- What was done -->
+    <plurals name="moved_to_trash">
+        <item quantity="one">Presunuté do koša</item>
+        <item quantity="few">Do koša presunuté %d správy</item>
+        <item quantity="many">Do koša presunuté %d správy</item>
+        <item quantity="other">Do koša presunutých %d správ</item>
+    </plurals>
+    <plurals name="marked_as_spam">
+        <item quantity="one">Označené ako spam</item>
+        <item quantity="few">Ako spam označené %d správy</item>
+        <item quantity="many">Ako spam označené %d správy</item>
+        <item quantity="other">Ako spam označených %d správ</item>
+    </plurals>
+    <plurals name="moved_to_inbox">
+        <item quantity="one">Presunuté do doručenej pošty</item>
+        <item quantity="few">Do doručenej pošty presunuté %d správy</item>
+        <item quantity="many">Do doručenej pošty presunuté %d správy</item>
+        <item quantity="other">Do doručenej pošty presunutých %d správ</item>
+    </plurals>
+    <string name="trash_emptied">Kôš je vyprázdnený</string>
+    <string name="noted">Zaznamenané</string>
+    <string name="noted_trusted">Zaznamenané. Dôveryhodný odosielateľ: %s</string>
+    <string name="checked_older">Skontrolované správy: %1$d, možný spam: %2$d</string>
+    <string name="saved_to_downloads">Uložené do stiahnutých súborov</string>
+    <string name="open">Otvoriť</string>
+    <string name="no_app">Žiadna aplikácia v telefóne nedokáže otvoriť %s</string>
+
+    <!-- Settings -->
+    <string name="spam_filter">Filter spamu</string>
+    <string name="no_suspects">V doručenej pošte žiadny nie je</string>
+    <plurals name="suspects_in_inbox">
+        <item quantity="one">%d správa v doručenej pošte</item>
+        <item quantity="few">%d správy v doručenej pošte</item>
+        <item quantity="many">%d správy v doručenej pošte</item>
+        <item quantity="other">%d správ v doručenej pošte</item>
+    </plurals>
+    <string name="move_spam">Presúvať spam automaticky</string>
+    <string name="move_spam_on">Nový spam ide bez upozornenia do priečinka so spamom. Občas sa tam pozrite, či v ňom nie je niečo omylom.</string>
+    <string name="move_spam_off">Vypnuté: možný spam zostáva v doručenej pošte. Zapnite, keď bude filter vyberať správne.</string>
+    <string name="check_older">Skontrolovať staršiu poštu</string>
+    <string name="check_older_about">Raz prejde celú doručenú poštu a vypíše možný spam. Nič nepresúva.</string>
+    <plurals name="checking_older">
+        <item quantity="one">Kontroluje sa… zatiaľ %d správa</item>
+        <item quantity="few">Kontroluje sa… zatiaľ %d správy</item>
+        <item quantity="many">Kontroluje sa… zatiaľ %d správy</item>
+        <item quantity="other">Kontroluje sa… zatiaľ %d správ</item>
+    </plurals>
+    <string name="check">Spustiť</string>
+    <string name="share_filter">Zdieľať, čo sa filter naučil</string>
+    <string name="share_filter_about">Uloží domény a slová z predmetov spamu do stiahnutých súborov, aby ste ich mohli poslať ostatným. Vynechá celé správy a vaše meno.</string>
+    <string name="share">Zdieľať</string>
+    <string name="not_checked">Nová pošta zatiaľ nebola skontrolovaná</string>
+    <string name="last_checked">Nová pošta naposledy skontrolovaná %s</string>
+    <string name="reading">Čítanie</string>
+    <string name="conversations">Konverzácie (experimentálne)</string>
+    <string name="conversations_about">Zobrazí správu spolu s odpoveďami a kópie starších správ skryje za •••. Riadi sa predmetom a ľuďmi, takže sa môže pomýliť.</string>
+    <string name="pictures">Obrázky</string>
+    <string name="all_pictures">Vždy zobrazovať obrázky</string>
+    <string name="all_pictures_on">Vo všetkých správach okrem spamu. Odosielatelia uvidia vašu IP adresu a kedy ste správu otvorili.</string>
+    <string name="all_pictures_off">Vypnuté: iba od odosielateľov, ktorým to povolíte v správe tlačidlom „Zobraziť obrázky“.</string>
+    <string name="logos">Zobrazovať logá odosielateľov</string>
+    <string name="logos_about">Ikony webov od DuckDuckGo. Ten uvidí domény, z ktorých vám niekto píše, ale žiadne adresy ani správy. Nikdy pri možnom spame.</string>
+    <string name="account">Účet</string>
+    <string name="account_about">Heslo je v telefóne uložené zašifrované.</string>
+    <string name="sign_out">Odhlásiť sa</string>
+    <string name="sign_out_title">Odhlásiť sa?</string>
+    <string name="sign_out_about">Odstránia sa tým aj vaše koncepty a to, čo sa filter v tomto telefóne naučil. Ostatná pošta zostane na Centre.</string>
+
+    <!-- Suspects -->
+    <string name="suspects_none">Nič v doručenej pošte nevyzerá ako spam.</string>
+    <string name="suspects_about">Tieto správy sú stále v doručenej pošte. Filter sa učí z toho, ako rozhodnete.</string>
+    <plurals name="move_all_to_spam">
+        <item quantity="one">Presunúť %d do spamu</item>
+        <item quantity="few">Presunúť všetky %d do spamu</item>
+        <item quantity="many">Presunúť všetkých %d do spamu</item>
+        <item quantity="other">Presunúť všetkých %d do spamu</item>
+    </plurals>
+    <plurals name="move_to_spam_title">
+        <item quantity="one">Presunúť %d správu do spamu?</item>
+        <item quantity="few">Presunúť %d správy do spamu?</item>
+        <item quantity="many">Presunúť %d správy do spamu?</item>
+        <item quantity="other">Presunúť %d správ do spamu?</item>
+    </plurals>
+    <string name="move_to_spam_about">Filter sa z nich naučí. Vrátiť ich môžete po jednej v priečinku so spamom.</string>
+    <string name="move_to_spam">Presunúť do spamu</string>
+
+    <!-- Why something is spam -->
+    <string name="spam_sender">Tento odosielateľ už spam poslal</string>
+    <string name="spam_domain">Z %1$s často chodí spam</string>
+    <string name="spam_subject">Rovnaký predmet ako predošlý spam</string>
+    <string name="spam_letters">Maskované písmená: %1$s</string>
+    <string name="spam_zero">Nula namiesto O: %1$s</string>
+    <string name="spam_random">Obsahuje náhodné znaky</string>
+    <string name="spam_address">Vydáva sa za %1$s</string>
+    <string name="spam_brand">Vydáva sa za %1$s, ale prišlo z %2$s</string>
+
+    <!-- Notifications -->
+    <string name="sign_in_again">Prihláste sa znova</string>
+    <string name="sign_in_again_about">Centrum neprijalo uložené heslo. Kým sa neprihlásite, nová pošta sa nekontroluje.</string>
+
+    <!-- Problems -->
+    <string name="no_connection">Centrum nie je dostupné</string>
+    <string name="too_slow">Centrum neodpovedalo včas</string>
+    <string name="something_wrong">Niečo sa nepodarilo</string>
+    <string name="error_code">Centrum odpovedalo chybou %d</string>
+    <string name="sign_in_failed">Centrum neprijalo tento e-mail a heslo</string>
+    <string name="no_message">Centrum správu neposlalo</string>
+    <string name="no_folder">Na Centre chýba priečinok „%s“</string>
+    <string name="send_unanswered">Centrum neodpovedalo včas. Skôr než to skúsite znova, pozrite sa do odoslanej pošty</string>
+    <string name="send_problem">Centrum ohlásilo problém. Skôr než to skúsite znova, pozrite sa do odoslanej pošty</string>
+    <string name="send_robot">Centrum chce overiť, že nie ste robot. Pošlite jednu správu z jeho aplikácie alebo webu a potom to skúste znova</string>
+    <string name="mail_too_large">Táto správa je pre Centrum príliš veľká</string>
+    <string name="files_too_large">Príliš veľké. Centrum prijme 25 MB a súbory sa cestou o tretinu zväčšia</string>
+    <string name="file_too_large">%s je príliš veľký. Centrum prijme asi 18 MB súborov</string>
+    <string name="this_file">Tento súbor</string>
+    <string name="cannot_create_file">Telefón nemohol vytvoriť súbor</string>
+    <string name="cannot_write_file">Telefón nemohol zapísať súbor</string>
+    <string name="cannot_read_file">Telefón nemohol prečítať súbor</string>
+    <string name="cannot_store">Telefón nemohol bezpečne uložiť heslo</string>
+    <string name="nothing_to_share">Zatiaľ nie je čo zdieľať. Najprv označte viac spamu.</string>
+    <string name="suspect_download">Toto môže byť spam. Súbory sa budú dať stiahnuť, keď správu označíte, že nie je spam.</string>
+</resources>

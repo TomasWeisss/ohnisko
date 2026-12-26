@@ -33,19 +33,19 @@ class Checker(private val context: Context, private val api: Api, private val se
     suspend fun check() = lock.withLock {
         if (!settings.signedIn) return@withLock
         val folders = api.folders()
-        val inbox = folders.firstOrNull { it.system == INBOX } ?: error("Centrum sent no inbox")
+        val inbox = folders.firstOrNull { it.system == INBOX } ?: throw Problem(R.string.no_folder, INBOX)
         // ponytail: more than 50 new mails between two checks get no notification, page through if that ever happens
         val page = api.mails(inbox.id)
         val lessons = settings.lessons() ?: fetchLessons(folders)
         val current = inboxNow(page, lessons.inbox)
         val filter = SpamFilter(settings.lessonSpam, current, lessons.known + settings.trusted, KnownSpam.shipped)
         val cleared = settings.cleared
-        val suspects = current.filter { it.key !in cleared }.map { it to filter.judge(it) }.filter { it.second.spam }
+        val suspects = current.filter { it.key !in cleared }.mapNotNull { mail -> filter.judge(mail).reason?.let { Caught(mail, it) } }
         val before = settings.checked
         // Older mail moves up when others are removed, and moved mail gets a new id. An hour allows for slow delivery.
         val since = settings.lastCheck - 3_600_000
         val new = page.filter { !it.seen && it.id !in before.orEmpty() && it.time > since && it.key !in cleared }
-        val spam = suspects.map { it.first }.filter { it in new }
+        val spam = suspects.map { it.mail }.filter { it in new }
         // What was there before the app is only noted, never moved or announced.
         val move = settings.moveSpam && before != null
         // If this fails, nothing is saved and the next check tries again.
@@ -58,7 +58,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         // Those that checkOlder found lie further back than this check looks, so they stay.
         val reach = if (lessons.inbox.size < LESSON_PAGES * Api.PAGE) 0 else current.minOf { it.time }
         settings.updateCaught { old ->
-            suspects.filter { !move || it.first !in spam }.map { (mail, verdict) -> Caught(mail, verdict.reason) } +
+            suspects.filter { !move || it.mail !in spam } +
                 olderSuspects(old, reach, cleared, settings.trusted)
         }
         Log.i("Centrumum", "${current.size} in the inbox with ${suspects.size} spam, ${new.size} new with ${spam.size} spam")
@@ -74,13 +74,13 @@ class Checker(private val context: Context, private val api: Api, private val se
     suspend fun checkOlder(progress: (Int) -> Unit): Pair<Int, Int> {
         // Not locked while loading, which can take minutes, so that mail can still be marked and moved.
         val folders = api.folders()
-        val inbox = fetch(folders.firstOrNull { it.system == INBOX } ?: error("Centrum sent no inbox"), Int.MAX_VALUE, progress)
+        val inbox = fetch(folders.firstOrNull { it.system == INBOX } ?: throw Problem(R.string.no_folder, INBOX), Int.MAX_VALUE, progress)
         return lock.withLock {
             val lessons = settings.lessons() ?: fetchLessons(folders)
             val marked = settings.marked
             val skip = settings.cleared + marked.map { it.key }
             val filter = SpamFilter(settings.lessonSpam, inbox, lessons.known + settings.trusted, KnownSpam.shipped)
-            val suspects = inbox.filter { it.key !in skip }.map { it to filter.judge(it) }.filter { it.second.spam }.map { (mail, verdict) -> Caught(mail, verdict.reason) }
+            val suspects = inbox.filter { it.key !in skip }.mapNotNull { mail -> filter.judge(mail).reason?.let { Caught(mail, it) } }
             settings.updateCaught { suspects }
             inbox.size to suspects.size
         }
@@ -118,15 +118,15 @@ class Checker(private val context: Context, private val api: Api, private val se
         val open = Intent(context, MainActivity::class.java).putExtra(OPEN_MAIL, mail.toJson().toString()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val id = mail.id.hashCode()
         notifications.createNotificationChannels(listOf(
-            NotificationChannel(MAIL_CHANNEL, "New mail", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(SUSPECT_CHANNEL, "Suspected spam", NotificationManager.IMPORTANCE_MIN),
+            NotificationChannel(MAIL_CHANNEL, context.getString(R.string.new_mail), NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(SUSPECT_CHANNEL, context.getString(R.string.suspected_spam), NotificationManager.IMPORTANCE_MIN),
         ))
         notifications.notify(
             id,
             Notification.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_mail)
-                .setContentTitle(mail.from.label)
-                .setContentText(mail.subject.ifBlank { "(no subject)" })
+                .setContentTitle(mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
+                .setContentText(mail.subject.ifBlank { context.getString(R.string.no_subject) })
                 .setStyle(Notification.BigTextStyle().bigText(listOf(mail.subject, preview).filter { it.isNotBlank() }.joinToString("\n")))
                 .setWhen(mail.time).setShowWhen(true)
                 .setAutoCancel(true)
@@ -137,12 +137,12 @@ class Checker(private val context: Context, private val api: Api, private val se
 
     /** Otherwise new mail would silently stop showing up. */
     fun askToSignIn() {
-        notifications.createNotificationChannel(NotificationChannel(MAIL_CHANNEL, "New mail", NotificationManager.IMPORTANCE_DEFAULT))
+        notifications.createNotificationChannel(NotificationChannel(MAIL_CHANNEL, context.getString(R.string.new_mail), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         notifications.notify(
             0,
-            Notification.Builder(context, MAIL_CHANNEL).setSmallIcon(R.drawable.ic_mail).setContentTitle("Sign in again")
-                .setContentText("Centrum didn't accept the saved password. New mail isn't checked until you sign in.")
+            Notification.Builder(context, MAIL_CHANNEL).setSmallIcon(R.drawable.ic_mail).setContentTitle(context.getString(R.string.sign_in_again))
+                .setContentText(context.getString(R.string.sign_in_again_about))
                 .setAutoCancel(true).setContentIntent(open).build(),
         )
     }

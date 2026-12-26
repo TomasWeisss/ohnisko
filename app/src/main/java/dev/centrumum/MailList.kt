@@ -100,6 +100,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -154,7 +156,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
         if (pinned) bar.settle(show = true) else snapshotFlow { list.isScrollInProgress }.collectLatest { if (!it) bar.settle() }
     }
 
-    if (emptying) Confirm("Empty the trash?", "This deletes everything in it for good, also older mail that isn't loaded yet. You can't undo it.", "Delete for good", { emptying = false }) { vm.emptyTrash() }
+    if (emptying) Confirm(stringResource(R.string.empty_trash_title), stringResource(R.string.empty_trash_about), stringResource(R.string.delete_for_good), { emptying = false }) { vm.emptyTrash() }
 
     ModalNavigationDrawer(
         drawerState = drawer,
@@ -177,7 +179,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                         }
                     }
                     if (state.labels.isNotEmpty()) Text(
-                        "Labels", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        stringResource(R.string.labels), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
                     )
                     state.labels.forEach { label ->
@@ -188,7 +190,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                         }
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                    DrawerItem("Settings", R.drawable.ic_settings, selected = false) {
+                    DrawerItem(stringResource(R.string.settings), R.drawable.ic_settings, selected = false) {
                         onSettings()
                         scope.launch { drawer.close() }
                     }
@@ -202,7 +204,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                 FloatingActionButton(onClick = {
                     focus.clearFocus()
                     onWrite(button)
-                }, modifier = button.mark()) { Icon(painterResource(R.drawable.ic_edit), contentDescription = "Write") }
+                }, modifier = button.mark()) { Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.write)) }
             }
         }, topBar = {
             Box {
@@ -217,7 +219,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                                 lastOf(chosen.ifEmpty { null })?.let { mails -> SelectionBar(mails, state, vm) { selected = emptyList() } }
                             }
                         } else SearchBar(
-                            typed, onType = { typed = it }, hint = if (state.label == null) "Search this folder" else "Search this label",
+                            typed, onType = { typed = it }, hint = stringResource(if (state.label == null) R.string.search_folder else R.string.search_label),
                             active = searching || typed.isNotEmpty(), onFocus = { searching = it },
                             onMenu = {
                                 focus.clearFocus()
@@ -256,7 +258,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                                 // Not in a search, where it would look like it only deletes what was found.
                                 if (state.folder?.system == TRASH && state.search.isEmpty() && state.mails.isNotEmpty()) TextButton(
                                     onClick = { emptying = true }, enabled = chosen.isEmpty() && !state.loading, modifier = Modifier.padding(end = 4.dp),
-                                ) { Text("Empty trash") }
+                                ) { Text(stringResource(R.string.empty_trash)) }
                             }
                         }
                     }
@@ -276,14 +278,14 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                     }
                     val drafts = if (state.folder?.system == DRAFTS && state.search.isEmpty()) vm.drafts else emptyList()
                     items(drafts, key = { "draft ${it.id}" }) { kept ->
-                        MailRow(kept.mail, toMe = false, Modifier.animateItem(), note = "Only on this phone") {
+                        MailRow(kept.mail, toMe = false, Modifier.animateItem(), note = stringResource(R.string.only_on_phone)) {
                             focus.clearFocus()
                             vm.continueDraft(kept)
                         }
                     }
                     if (state.mails.isEmpty() && drafts.isEmpty() && !state.loading) item {
                         Text(
-                            if (state.search.isEmpty()) "Nothing here" else "Nothing found",
+                            stringResource(if (state.search.isEmpty()) R.string.nothing_here else R.string.nothing_found),
                             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(64.dp),
                         )
@@ -340,8 +342,8 @@ private fun SearchBar(
     onFocus: (Boolean) -> Unit, onMenu: () -> Unit, onSearch: () -> Unit, onClose: () -> Unit,
 ) = TextField(
     text, onValueChange = onType, placeholder = { Text(hint) }, singleLine = true, shape = CircleShape,
-    leadingIcon = { SmallIcon(R.drawable.ic_menu, "Folders", onMenu) },
-    trailingIcon = if (active) ({ SmallIcon(R.drawable.ic_close, "Close search", onClose) }) else null,
+    leadingIcon = { SmallIcon(R.drawable.ic_menu, stringResource(R.string.folders), onMenu) },
+    trailingIcon = if (active) ({ SmallIcon(R.drawable.ic_close, stringResource(R.string.close_search), onClose) }) else null,
     colors = TextFieldDefaults.colors(
         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
@@ -364,15 +366,15 @@ private fun SelectionBar(chosen: List<Mail>, state: MailState, vm: MailViewModel
     }
     TopAppBar(
         title = { Text("${chosen.size}") },
-        navigationIcon = { SmallIcon(R.drawable.ic_close, "Clear selection", onClose) },
+        navigationIcon = { SmallIcon(R.drawable.ic_close, stringResource(R.string.clear_selection), onClose) },
         actions = {
-            if (chosen.any { !it.seen }) SmallIcon(R.drawable.ic_mail_open, "Mark as read") { act { vm.mark(it, read = true) } }
-            else SmallIcon(R.drawable.ic_mail_outline, "Mark as unread") { act { vm.mark(it, read = false) } }
+            if (chosen.any { !it.seen }) SmallIcon(R.drawable.ic_mail_open, stringResource(R.string.mark_read)) { act { vm.mark(it, read = true) } }
+            else SmallIcon(R.drawable.ic_mail_outline, stringResource(R.string.mark_unread)) { act { vm.mark(it, read = false) } }
             LabelButton(chosen, state, vm)
             // The user's own mail must not teach the filter.
-            if (systems.all { it == SPAM }) TextButton(onClick = { act { vm.notSpam(it, moved = true) } }) { Text("Not spam") }
-            else if (SENT !in systems && SPAM !in systems) SmallIcon(R.drawable.ic_spam_outline, "Mark as spam") { act { vm.spam(it) } }
-            if (TRASH !in systems) SmallIcon(R.drawable.ic_delete_outline, "Move to trash") { act { vm.delete(it) } }
+            if (systems.all { it == SPAM }) TextButton(onClick = { act { vm.notSpam(it, moved = true) } }) { Text(stringResource(R.string.not_spam)) }
+            else if (SENT !in systems && SPAM !in systems) SmallIcon(R.drawable.ic_spam_outline, stringResource(R.string.mark_spam)) { act { vm.spam(it) } }
+            if (TRASH !in systems) SmallIcon(R.drawable.ic_delete_outline, stringResource(R.string.move_to_trash)) { act { vm.delete(it) } }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
     )
@@ -384,7 +386,7 @@ fun LabelButton(mails: List<Mail>, state: MailState, vm: MailViewModel) {
     if (state.labels.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box {
-        SmallIcon(R.drawable.ic_label_outline, "Labels") { open = true }
+        SmallIcon(R.drawable.ic_label_outline, stringResource(R.string.labels)) { open = true }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             state.labels.forEach { label ->
                 val on = mails.all { label.id in it.labels }
@@ -445,7 +447,7 @@ private fun DrawerHeader(state: MailState) {
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().clearAndSetSemantics {},
         )
         Text(
-            "${fileSize(it.used)} of ${fileSize(it.max)} used", style = MaterialTheme.typography.labelSmall, color = quiet,
+            stringResource(R.string.storage_used, fileSize(it.used), fileSize(it.max)), style = MaterialTheme.typography.labelSmall, color = quiet,
             modifier = Modifier.padding(start = 16.dp, top = 6.dp),
         )
     }
@@ -485,7 +487,7 @@ fun Avatar(person: Person, logos: Logos?, strong: Boolean = false, checked: Bool
         Modifier.size(40.dp).clip(CircleShape).background(if (suspect) colors.errorContainer else logo?.background ?: if (strong) colors.primaryContainer else colors.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
-        if (suspect) Icon(painterResource(R.drawable.ic_warning), contentDescription = "Suspected spam", tint = colors.onErrorContainer, modifier = Modifier.size(20.dp))
+        if (suspect) Icon(painterResource(R.drawable.ic_warning), contentDescription = stringResource(R.string.suspected_spam), tint = colors.onErrorContainer, modifier = Modifier.size(20.dp))
         else logo?.let {
             Image(it.image, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.requiredSize(40.dp * it.width, 40.dp * it.height))
         } ?: Text(
@@ -509,8 +511,8 @@ private fun SuspectsPill(count: Int, enabled: Boolean, modifier: Modifier, onCli
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_warning), contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Suspected spam ($count)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Text("Review", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.suspects_count, count), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.review), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -528,12 +530,12 @@ private fun BulkRow(folder: Folder, newest: Mail?, enabled: Boolean, onClick: ()
         Column(Modifier.weight(1f)) {
             Text(folder.name, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                newest?.let { "${it.from.label}: ${it.subject.ifBlank { "(no subject)" }}" }.orEmpty(),
+                newest?.let { "${it.from.label.ifEmpty { stringResource(R.string.unknown_sender) }}: ${it.subject.ifBlank { stringResource(R.string.no_subject) }}" }.orEmpty(),
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         if (folder.unread > 0) Text(
-            "${folder.unread} unread", color = colors.onPrimaryContainer, style = MaterialTheme.typography.labelMedium,
+            pluralStringResource(R.plurals.unread_count, folder.unread, folder.unread), color = colors.onPrimaryContainer, style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.background(colors.primaryContainer, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
         )
     }
@@ -555,11 +557,12 @@ fun MailRow(
             }
         }
     }
+    val status = stringResource(if (mail.seen) R.string.read else R.string.unread)
     Box(
         modifier.then(row.mark()).background(if (selected == true) colors.secondaryContainer else tint)
-            .combinedClickable(onLongClickLabel = "Select", onLongClick = onLongClick, onClick = { onClick(row) })
+            .combinedClickable(onLongClickLabel = stringResource(R.string.select), onLongClick = onLongClick, onClick = { onClick(row) })
             .semantics {
-                stateDescription = if (mail.seen) "Read" else "Unread"
+                stateDescription = status
                 if (selected != null) this.selected = selected
             },
     ) { RowContent(mail, toMe, note, labels, logos, suspect, checked = selected == true) { row.mark(it) } }
@@ -575,14 +578,14 @@ private fun RowContent(mail: Mail, toMe: Boolean, note: String?, labels: List<La
         Box(part("avatar")) { Avatar(person, logos, strong = !mail.seen, checked = checked, suspect = suspect) }
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(person.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(part("person")))
+                Text(person.label.ifEmpty { stringResource(if (toMe) R.string.unknown_sender else R.string.nobody_yet) }, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(part("person")))
                 labels.forEach { Icon(painterResource(R.drawable.ic_label), contentDescription = it.name, tint = it.tint, modifier = Modifier.size(16.dp)) }
-                if (mail.attachments) Icon(painterResource(R.drawable.ic_attachment), contentDescription = "Has attachment", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                if (mail.attachments) Icon(painterResource(R.drawable.ic_attachment), contentDescription = stringResource(R.string.has_attachment), tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 Text(shortTime(mail.time), fontWeight = weight, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = part("time"))
             }
             // Together, so the title doesn't run into the rest when it moves.
             Column(part("subject")) {
-                Text(mail.subject.ifBlank { "(no subject)" }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(mail.subject.ifBlank { stringResource(R.string.no_subject) }, fontWeight = weight, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (mail.preview.isNotBlank()) {
                     Text(preview(mail), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

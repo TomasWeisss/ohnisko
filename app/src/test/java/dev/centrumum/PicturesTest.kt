@@ -20,7 +20,7 @@ class PicturesTest {
     @Test fun neverForSpam() {
         val on = state.copy(allPictures = true, pictureSenders = setOf("friend@example.com"))
         assertFalse(on.copy(folder = Folder("9", "Spam", 0, SPAM, 0), mails = listOf(friend)).showsPictures(friend))
-        assertFalse(on.copy(caught = listOf(Caught(friend, "test"))).showsPictures(friend))
+        assertFalse(on.copy(caught = listOf(Caught(friend, Reason(Why.SENDER)))).showsPictures(friend))
     }
 
     @Test fun knowsPicturesThatCameWithTheMail() {
@@ -35,7 +35,7 @@ class PicturesTest {
         assertFalse(state.showsLogo(friend))
         val on = state.copy(logos = true)
         assertTrue(on.showsLogo(friend))
-        assertFalse(on.copy(caught = listOf(Caught(friend, "test"))).showsLogo(friend))
+        assertFalse(on.copy(caught = listOf(Caught(friend, Reason(Why.SENDER)))).showsLogo(friend))
     }
 
     @Test fun fitsLogosWhole() {

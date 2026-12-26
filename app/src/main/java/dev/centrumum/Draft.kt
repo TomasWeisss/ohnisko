@@ -1,8 +1,8 @@
 package dev.centrumum
 
+import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Base64
@@ -11,7 +11,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-enum class Kind(val label: String) { TO("To"), CC("Cc"), BCC("Bcc") }
+/** [header] is its name in the mail itself, in any language. */
+enum class Kind(val header: String, @param:StringRes val text: Int) { TO("To", R.string.to), CC("Cc", R.string.cc), BCC("Bcc", R.string.bcc) }
 
 data class Recipient(val person: Person, val kind: Kind = Kind.TO)
 
@@ -32,7 +33,7 @@ data class Draft(
 class Kept(val id: String, val original: String?, val time: Long, val draft: Draft) {
     /** To show it in the list of mails. */
     val mail get() = Mail(
-        id, Person("", ""), draft.recipients.map { it.person }.ifEmpty { listOf(Person("Nobody yet", "")) }, draft.subject, draft.text.trim().replace('\n', ' ').take(200),
+        id, Person("", ""), draft.recipients.map { it.person }, draft.subject, draft.text.trim().replace('\n', ' ').take(200),
         time, seen = true, answered = false, attachments = draft.files.isNotEmpty(),
     )
 
@@ -129,7 +130,7 @@ internal fun eml(from: Person, draft: Draft, now: Date = Date()): ByteArray {
     val out = java.io.ByteArrayOutputStream()
     fun put(text: String) = out.write((text + "\r\n").toByteArray())
     put("From: ${address(from)}")
-    for (kind in listOf(Kind.TO, Kind.CC)) list(kind).let { if (it.isNotEmpty()) put("${kind.label}: $it") }
+    for (kind in listOf(Kind.TO, Kind.CC)) list(kind).let { if (it.isNotEmpty()) put("${kind.header}: $it") }
     put("Subject: ${if (PLAIN.matches(draft.subject) && "=?" !in draft.subject) draft.subject else encoded(draft.subject)}")
     put("Date: ${SimpleDateFormat("EEE, d MMM yyyy HH:mm:ss Z", Locale.US).format(now)}")
     put("Message-ID: <${UUID.randomUUID()}@${from.email.substringAfter('@')}>")
@@ -151,7 +152,7 @@ internal fun eml(from: Person, draft: Draft, now: Date = Date()): ByteArray {
         out.write(Base64.getMimeEncoder().encode(it.data))
     }
     if (draft.files.isNotEmpty()) put("\r\n--$line--")
-    if (out.size() > MAX_MAIL) throw IOException("Too large. Centrum takes 25 MB, and files grow by a third on the way")
+    if (out.size() > MAX_MAIL) throw Problem(R.string.files_too_large)
     return out.toByteArray()
 }
 
@@ -183,7 +184,7 @@ private val PLAIN = Regex("[ -~]{0,200}")
 private val TYPE = Regex("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+")
 
 private fun address(person: Person): String {
-    if (!isAddress(person.email)) throw IOException("“${person.email}” isn't an email address")
+    if (!isAddress(person.email)) throw Problem(R.string.not_an_address, person.email)
     val name = person.name.trim()
     return if (name.isEmpty() || name.equals(person.email, ignoreCase = true)) person.email
     else "${if (Regex("[A-Za-z0-9 ]{1,60}").matches(name)) name else encoded(name)} <${person.email}>"

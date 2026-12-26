@@ -1,8 +1,25 @@
 package dev.centrumum
 
+import androidx.annotation.StringRes
 import java.text.Normalizer
 
-data class Verdict(val spam: Boolean, val reason: String)
+/** Why something is spam. The names are stored, so they must stay. */
+enum class Why(@param:StringRes val text: Int) {
+    SENDER(R.string.spam_sender), DOMAIN(R.string.spam_domain), SUBJECT(R.string.spam_subject), LETTERS(R.string.spam_letters), ZERO(R.string.spam_zero),
+    RANDOM(R.string.spam_random), ADDRESS(R.string.spam_address), BRAND(R.string.spam_brand),
+    /** Stored before there were names. */
+    OLD(R.string.suspected_spam),
+}
+
+/** The [details] go into the text of [why]. */
+data class Reason(val why: Why, val details: List<String>) {
+    constructor(why: Why, vararg details: String) : this(why, details.toList())
+}
+
+/** The [reason] is null for good mail. */
+data class Verdict(val reason: Reason?) {
+    val spam get() = reason != null
+}
 
 /** Spam that is known without having learned anything: how many mails came from each domain, and [subjectKey]s. */
 class KnownSpam(val domains: Map<String, Int>, val subjects: Set<Set<String>>) {
@@ -70,24 +87,23 @@ class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>, priv
     private val readSubjects = read.map { subjectKey(it.subject) }.toSet()
 
     fun judge(mail: Mail): Verdict {
-        if (mail.from.email in trusted) return Verdict(false, "You know this sender")
-        if (mail.answered) return Verdict(false, "You answered it")
-        rule(mail)?.let { return Verdict(true, it) }
-        return Verdict(false, "Nothing suspicious")
+        // The user knows them.
+        if (mail.from.email in trusted || mail.answered) return Verdict(null)
+        return Verdict(rule(mail))
     }
 
     /** Why [mail] is surely spam, or null. */
-    private fun rule(mail: Mail): String? {
+    private fun rule(mail: Mail): Reason? {
         val (sender, domain) = mail.from.email to mail.from.domain
         if (sender in trusted) return null
         trick(mail)?.let { return it }
-        if (sender.isNotEmpty() && (spamSenders[sender] ?: 0) > (readSenders[sender] ?: 0)) return "This sender sent spam before"
+        if (sender.isNotEmpty() && (spamSenders[sender] ?: 0) > (readSenders[sender] ?: 0)) return Reason(Why.SENDER)
         // A few opened mails don't clear a domain, because opening spam is easily done.
         val bad = maxOf(spamDomains[domain] ?: 0, spamDomains[mail.from.host] ?: 0) + (known.domains[domain] ?: 0)
-        if (bad >= MIN_DOMAIN && bad > 3 * (readDomains[domain] ?: 0) && domain !in trustedDomains && domain !in SHARED_DOMAINS) return "Spam often comes from $domain"
+        if (bad >= MIN_DOMAIN && bad > 3 * (readDomains[domain] ?: 0) && domain !in trustedDomains && domain !in SHARED_DOMAINS) return Reason(Why.DOMAIN, domain)
         pretends(mail)?.let { return it }
         val subject = subjectKey(mail.subject)
-        if ((subject in spamSubjects || subject in known.subjects) && subject !in readSubjects) return "Same subject as earlier spam"
+        if ((subject in spamSubjects || subject in known.subjects) && subject !in readSubjects) return Reason(Why.SUBJECT)
         return null
     }
 
@@ -115,12 +131,12 @@ internal fun baseDomain(email: String): String {
 }
 
 /** Tricks to get past spam filters, which real senders have no reason to use. They count without having learned anything. */
-internal fun trick(mail: Mail): String? {
+internal fun trick(mail: Mail): Reason? {
     val visible = Normalizer.normalize(mail.from.name + " " + mail.subject, Normalizer.Form.NFD).replace(MARKS, "")
     val words = visible.split(Regex("[^\\p{L}\\p{N}]+"))
-    words.firstOrNull { PLAIN.containsMatchIn(it) && LOOKALIKE.containsMatchIn(it) }?.let { return "Disguised letters: $it" }
-    words.firstOrNull { zeroAsO(it) }?.let { return "Zero instead of an O: $it" }
-    if (GIBBERISH.containsMatchIn(mail.preview)) return "Contains random characters"
+    words.firstOrNull { PLAIN.containsMatchIn(it) && LOOKALIKE.containsMatchIn(it) }?.let { return Reason(Why.LETTERS, it) }
+    words.firstOrNull { zeroAsO(it) }?.let { return Reason(Why.ZERO, it) }
+    if (GIBBERISH.containsMatchIn(mail.preview)) return Reason(Why.RANDOM)
     return null
 }
 
@@ -136,15 +152,15 @@ private fun zeroAsO(word: String): Boolean {
  * Says whom [mail] pretends to be from: its name has a well-known company, or is an address, that its real address doesn't match.
  * The real address can be forged too, but Google, Microsoft and most others tell mail servers to refuse that.
  */
-internal fun pretends(mail: Mail): String? {
+internal fun pretends(mail: Mail): Reason? {
     val domain = mail.from.domain
     if (domain.isEmpty()) return null
     val shown = Regex("[\\w.+-]+@([\\w-]+\\.)+\\w+").matchEntire(mail.from.name.trim())?.value?.lowercase()
     // People do put another address of theirs there.
-    if (shown != null && baseDomain(shown) != domain && domain !in SpamFilter.SHARED_DOMAINS) return "Claims to be $shown"
+    if (shown != null && baseDomain(shown) != domain && domain !in SpamFilter.SHARED_DOMAINS) return Reason(Why.ADDRESS, shown)
     val name = " " + split(mail.from.name).joinToString(" ") + " "
     val brand = BRANDS.entries.firstOrNull { (brand, own) -> " $brand " in name && own.none { it in domain } }
-    return brand?.let { "Claims to be ${it.key}, but comes from $domain" }
+    return brand?.let { Reason(Why.BRAND, it.key, domain) }
 }
 
 /** Companies that spam likes to pretend to be, and what their real domains contain. Not Albert or Centrum, which are also a name and a word. */

@@ -44,6 +44,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -54,74 +56,68 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, onClose: () -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
-    Page("Settings", onClose) {
+    Page(stringResource(R.string.settings), onClose) {
         item {
-            Heading("Spam filter")
+            Heading(stringResource(R.string.spam_filter))
             val shapes = ListItemDefaults.segmentedShapes(0, 4)
             SettingRow(
-                shapes, R.drawable.ic_warning, "Suspected spam",
-                when (val count = state.caught.size) {
-                    0 -> "None in your inbox"
-                    1 -> "1 mail in your inbox"
-                    else -> "$count mails in your inbox"
-                },
+                shapes, R.drawable.ic_warning, stringResource(R.string.suspected_spam),
+                if (state.caught.isEmpty()) stringResource(R.string.no_suspects) else pluralStringResource(R.plurals.suspects_in_inbox, state.caught.size, state.caught.size),
                 Modifier.clip(shapes.shape).clickable(onClick = onSuspects),
             ) { Icon(painterResource(R.drawable.ic_next), contentDescription = null) }
             Gap {
                 SwitchRow(
-                    ListItemDefaults.segmentedShapes(1, 4), R.drawable.ic_spam_outline, "Move spam automatically",
-                    if (state.moveSpam) "New spam goes to the spam folder without a notification. Look there for mistakes now and then."
-                    else "Off: suspected spam stays in the inbox. Turn this on once the suspects look right.",
+                    ListItemDefaults.segmentedShapes(1, 4), R.drawable.ic_spam_outline, stringResource(R.string.move_spam),
+                    stringResource(if (state.moveSpam) R.string.move_spam_on else R.string.move_spam_off),
                     state.moveSpam, vm::setMoveSpam,
                 )
             }
             Gap {
                 SettingRow(
-                    ListItemDefaults.segmentedShapes(2, 4), R.drawable.ic_search, "Check older mail",
-                    state.older?.let { "Checking… $it mails so far" } ?: "Looks through the whole inbox once and lists suspects. Moves nothing.",
-                ) { TextButton(onClick = vm::checkOlder, enabled = state.older == null) { Text("Check") } }
+                    ListItemDefaults.segmentedShapes(2, 4), R.drawable.ic_search, stringResource(R.string.check_older),
+                    state.older?.let { pluralStringResource(R.plurals.checking_older, it, it) } ?: stringResource(R.string.check_older_about),
+                ) { TextButton(onClick = vm::checkOlder, enabled = state.older == null) { Text(stringResource(R.string.check)) } }
             }
             Gap {
                 SettingRow(
-                    ListItemDefaults.segmentedShapes(3, 4), R.drawable.ic_send_outline, "Share what it learned",
-                    "Saves the spam domains and words of spam subjects to Downloads, to send to others. Leaves out whole mails and your name.",
-                ) { TextButton(onClick = vm::exportFilter, enabled = !state.exporting) { Text("Share") } }
+                    ListItemDefaults.segmentedShapes(3, 4), R.drawable.ic_send_outline, stringResource(R.string.share_filter),
+                    stringResource(R.string.share_filter_about),
+                ) { TextButton(onClick = vm::exportFilter, enabled = !state.exporting) { Text(stringResource(R.string.share)) } }
             }
-            Note(if (state.lastCheck == 0L) "New mail not checked yet" else "New mail last checked " + DateUtils.getRelativeTimeSpanString(state.lastCheck).toString().replaceFirstChar { it.lowercase() })
+            Note(if (state.lastCheck == 0L) stringResource(R.string.not_checked) else stringResource(R.string.last_checked, DateUtils.getRelativeTimeSpanString(state.lastCheck).toString().replaceFirstChar { it.lowercase() }))
         }
         item {
-            Heading("Reading")
+            Heading(stringResource(R.string.reading))
             SwitchRow(
-                ListItemDefaults.segmentedShapes(0, 1), R.drawable.ic_mail_outline, "Conversations (experimental)",
-                "Shows a mail together with its answers, and hides copies of earlier mails behind •••. It goes by the subject and the people, so it can be wrong.",
+                ListItemDefaults.segmentedShapes(0, 1), R.drawable.ic_mail_outline, stringResource(R.string.conversations),
+                stringResource(R.string.conversations_about),
                 state.conversations, vm::setConversations,
             )
         }
         item {
-            Heading("Pictures")
+            Heading(stringResource(R.string.pictures))
             SwitchRow(
-                ListItemDefaults.segmentedShapes(0, 2), R.drawable.ic_image, "Always show pictures",
-                if (state.allPictures) "In all mail except spam. Senders can see your IP address and when you open their mail."
-                else "Off: only from senders you allow with \"Show pictures\" in their mail.",
+                ListItemDefaults.segmentedShapes(0, 2), R.drawable.ic_image, stringResource(R.string.all_pictures),
+                stringResource(if (state.allPictures) R.string.all_pictures_on else R.string.all_pictures_off),
                 state.allPictures, vm::setAllPictures,
             )
             Gap {
                 SwitchRow(
-                    ListItemDefaults.segmentedShapes(1, 2), R.drawable.ic_web, "Show sender logos",
-                    "Website icons from DuckDuckGo. It sees the domains that write to you, but no addresses or mail. Never for suspected spam.",
+                    ListItemDefaults.segmentedShapes(1, 2), R.drawable.ic_web, stringResource(R.string.logos),
+                    stringResource(R.string.logos_about),
                     state.logos, vm::setLogos,
                 )
             }
         }
         item {
-            Heading("Account")
-            SettingRow(ListItemDefaults.segmentedShapes(0, 1), R.drawable.ic_person, state.email, "The password is stored encrypted on this phone.") {
-                TextButton(onClick = { signingOut = true }) { Text("Sign out") }
+            Heading(stringResource(R.string.account))
+            SettingRow(ListItemDefaults.segmentedShapes(0, 1), R.drawable.ic_person, state.email, stringResource(R.string.account_about)) {
+                TextButton(onClick = { signingOut = true }) { Text(stringResource(R.string.sign_out)) }
             }
             Note("Centrumum ${BuildConfig.VERSION_NAME}")
         }
     }
-    if (signingOut) Confirm("Sign out?", "This also deletes your drafts and what the filter learned on this phone. Your other mail stays on Centrum.", "Sign out", { signingOut = false }) {
+    if (signingOut) Confirm(stringResource(R.string.sign_out_title), stringResource(R.string.sign_out_about), stringResource(R.string.sign_out), { signingOut = false }) {
         onClose()
         vm.signOut()
     }
@@ -131,17 +127,17 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
 @Composable
 fun Suspects(suspects: List<Caught>, vm: MailViewModel, onOpen: (Mail, Origin) -> Unit, onClose: () -> Unit) {
     var marking by remember { mutableStateOf(false) }
-    Page("Suspected spam", onClose) {
+    Page(stringResource(R.string.suspected_spam), onClose) {
         item(key = "about") {
-            Note(if (suspects.isEmpty()) "Nothing in your inbox looks like spam." else "These are still in your inbox. The filter learns from what you decide.")
-            if (suspects.size > 1) FilledTonalButton(onClick = { marking = true }, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) { Text("Move all ${suspects.size} to spam") }
+            Note(stringResource(if (suspects.isEmpty()) R.string.suspects_none else R.string.suspects_about))
+            if (suspects.size > 1) FilledTonalButton(onClick = { marking = true }, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) { Text(pluralStringResource(R.plurals.move_all_to_spam, suspects.size, suspects.size)) }
             Spacer(Modifier.height(16.dp))
         }
         itemsIndexed(suspects, key = { _, it -> it.mail.id }) { i, caught ->
             Gap(Modifier.animateItem()) { CaughtRow(caught, vm, onOpen, ListItemDefaults.segmentedShapes(i, suspects.size)) }
         }
     }
-    if (marking) Confirm("Move ${suspects.size} mails to spam?", "The filter learns from them. You can undo it in the spam folder one by one.", "Move to spam", { marking = false }) { vm.spam(suspects.map { it.mail }) }
+    if (marking) Confirm(pluralStringResource(R.plurals.move_to_spam_title, suspects.size, suspects.size), stringResource(R.string.move_to_spam_about), stringResource(R.string.move_to_spam), { marking = false }) { vm.spam(suspects.map { it.mail }) }
 }
 
 /** A page with a large title that shrinks when scrolling. */
@@ -150,7 +146,7 @@ fun Suspects(suspects: List<Caught>, vm: MailViewModel, onOpen: (Mail, Origin) -
 private fun Page(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = {
-        LargeFlexibleTopAppBar(title = { Text(title) }, navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", onClose) }, scrollBehavior = scroll)
+        LargeFlexibleTopAppBar(title = { Text(title) }, navigationIcon = { SmallIcon(R.drawable.ic_back, stringResource(R.string.back), onClose) }, scrollBehavior = scroll)
     }) { padding ->
         val direction = LocalLayoutDirection.current
         LazyColumn(
@@ -206,10 +202,10 @@ private fun SwitchRow(shapes: ListItemShapes, icon: Int, title: String, about: S
 @Composable
 private fun CaughtRow(caught: Caught, vm: MailViewModel, onOpen: (Mail, Origin) -> Unit, shapes: ListItemShapes) = Surface(shape = shapes.shape, color = MaterialTheme.colorScheme.surfaceContainer) {
     Column {
-        MailRow(caught.mail, note = caught.reason) { onOpen(caught.mail, it) }
+        MailRow(caught.mail, note = stringResource(caught.reason.why.text, *caught.reason.details.toTypedArray())) { onOpen(caught.mail, it) }
         Row(Modifier.padding(start = 60.dp)) {
-            TextButton(onClick = { vm.notSpam(listOf(caught.mail), moved = false) }) { Text("Not spam") }
-            TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text("Mark as spam") }
+            TextButton(onClick = { vm.notSpam(listOf(caught.mail), moved = false) }) { Text(stringResource(R.string.not_spam)) }
+            TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text(stringResource(R.string.mark_spam)) }
         }
     }
 }
@@ -225,5 +221,5 @@ fun Confirm(title: String, text: String, action: String, onClose: () -> Unit, on
             onConfirm()
         }) { Text(action) }
     },
-    dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
 )

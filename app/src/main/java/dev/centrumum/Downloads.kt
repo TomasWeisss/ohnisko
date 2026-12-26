@@ -6,7 +6,6 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
-import java.io.IOException
 import java.io.InputStream
 
 /** A file in the phone's Downloads folder. */
@@ -22,9 +21,9 @@ fun saveDownload(context: Context, name: String, data: InputStream): Saved {
         put(MediaStore.Downloads.MIME_TYPE, type)
         put(MediaStore.Downloads.IS_PENDING, 1)
     }
-    val uri = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw IOException("The phone couldn't create the file")
+    val uri = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw Problem(R.string.cannot_create_file)
     try {
-        (files.openOutputStream(uri) ?: throw IOException("The phone couldn't write the file")).use { data.copyTo(it) }
+        (files.openOutputStream(uri) ?: throw Problem(R.string.cannot_write_file)).use { data.copyTo(it) }
         files.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
     } catch (e: Exception) {
         files.delete(uri, null, null)
@@ -41,8 +40,8 @@ fun readFile(context: Context, uri: Uri): Enclosed {
         if (it.moveToFirst()) it.getString(0) to it.getLong(1) else null
     } ?: (null to 0L)
     // ponytail: files are kept in memory, stream them from disk if Centrum ever takes more than 25 MB
-    if (size > 19_000_000) throw IOException("${name ?: "This file"} is too large. Centrum takes about 18 MB of files")
-    val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("The phone couldn't read the file")
+    if (size > 19_000_000) throw Problem(R.string.file_too_large, name ?: context.getString(R.string.this_file))
+    val data = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Problem(R.string.cannot_read_file)
     return Enclosed(safeName(name ?: "attachment"), context.contentResolver.getType(uri) ?: fileType(name.orEmpty()), data)
 }
 

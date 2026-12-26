@@ -263,7 +263,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(older = 0) }
             try {
                 val (all, spam) = checker.checkOlder { count -> _state.update { it.copy(older = count) } }
-                _state.update { it.copy(message = "Checked $all mails, $spam look like spam") }
+                _state.update { it.copy(message = text(R.string.checked_older, all, spam)) }
             } finally {
                 _state.update { it.copy(older = null) }
                 showFilter()
@@ -298,7 +298,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 failed(e)
-                _state.update { it.copy(bodyError = e.message ?: "Couldn't load this mail") }
+                _state.update { it.copy(bodyError = explain(e)) }
             }
         }
     }
@@ -448,7 +448,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun send() {
         val now = writing?.takeIf { it.ready } ?: return
-        val problem = if (!finishTyping()) "“${now.typed.trim()}” isn't an email address" else if (now.draft.recipients.isEmpty()) "Add who it is for first" else null
+        val problem = if (!finishTyping()) text(R.string.not_an_address, now.typed.trim()) else if (now.draft.recipients.isEmpty()) text(R.string.no_recipients) else null
         if (problem != null) return _state.update { it.copy(message = problem) }
         // Only one can be taken back at a time.
         sendNow()
@@ -466,7 +466,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                 api.send(me(), now.draft)
                 sent = true
                 removeDraft(now.id)
-                _state.update { it.copy(message = "Sent") }
+                _state.update { it.copy(message = text(R.string.sent)) }
                 now.original?.let { quietly { trash(it) } }
                 if (_state.value.folder?.system in setOf(SENT, DRAFTS)) refresh()
             } catch (e: Exception) {
@@ -507,7 +507,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         writing = null
         if (now.ready && now.draft != now.saved) attempt {
             keep(now)
-            if (now.draft != Draft()) _state.update { it.copy(message = "Saved to drafts") }
+            if (now.draft != Draft()) _state.update { it.copy(message = text(R.string.saved_to_drafts)) }
         }
     }
 
@@ -557,7 +557,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private suspend fun showDrafts() { drafts = withContext(Dispatchers.IO) { settings.drafts }.filter { it.id !in sending } }
 
-    private suspend fun trash(id: String) = api.move(listOf(id), (_state.value.folders.firstOrNull { it.system == TRASH } ?: error("There is no trash folder")).id)
+    private suspend fun trash(id: String) = api.move(listOf(id), (_state.value.folders.firstOrNull { it.system == TRASH } ?: throw Problem(R.string.no_folder, TRASH)).id)
 
     /** Centrum's API doesn't know the user's name, but their last sent mail does. */
     private suspend fun me(): Person {
@@ -599,19 +599,19 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Moves to the trash. Only [emptyTrash] deletes for good. */
     fun delete(mails: List<Mail>) = run {
-        val trash = _state.value.folders.firstOrNull { it.system == TRASH } ?: error("There is no trash folder")
+        val trash = _state.value.folders.firstOrNull { it.system == TRASH } ?: throw Problem(R.string.no_folder, TRASH)
         checker.exclusive {
             api.move(mails.map { it.id }, trash.id)
             settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
             settings.dropLessons()
         }
-        gone(mails, if (mails.size == 1) "Moved to trash" else "Moved ${mails.size} to trash")
+        gone(mails, count(R.plurals.moved_to_trash, mails.size))
     }
 
     fun emptyTrash() = run {
         _state.update { it.copy(loading = true) }
         api.emptyTrash(_state.value.folders)
-        _state.update { if (it.folder?.system == TRASH) it.copy(mails = emptyList(), more = false, message = "Trash emptied") else it.copy(message = "Trash emptied") }
+        _state.update { if (it.folder?.system == TRASH) it.copy(mails = emptyList(), more = false, message = text(R.string.trash_emptied)) else it.copy(message = text(R.string.trash_emptied)) }
         refresh()
     }
 
@@ -624,7 +624,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             settings.learn(mails, spam = true)
             settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
         }
-        gone(mails, if (mails.size == 1) "Marked as spam" else "Marked ${mails.size} as spam")
+        gone(mails, count(R.plurals.marked_as_spam, mails.size))
         // Finds more of the same kind right away.
         check()
     }
@@ -640,10 +640,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             settings.learn(mails, spam = false)
             settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
         }
-        if (moved) gone(mails, if (mails.size == 1) "Moved to the inbox" else "Moved ${mails.size} to the inbox") else {
+        if (moved) gone(mails, count(R.plurals.moved_to_inbox, mails.size)) else {
             mails.forEach(checker::dismiss)
             showFilter()
-            _state.update { it.copy(message = if (trust.isEmpty()) "Noted" else "Noted. ${mails.first().from.label} is trusted now") }
+            _state.update { it.copy(message = if (trust.isEmpty()) text(R.string.noted) else text(R.string.noted_trusted, mails.first().from.label)) }
         }
         // The filter may think differently about similar mail now.
         check()
@@ -661,7 +661,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         run {
             try {
                 val learned = checker.learned()
-                if (learned.domains.isEmpty() && learned.subjects.isEmpty()) error("Nothing to share yet. Mark more spam first.")
+                if (learned.domains.isEmpty() && learned.subjects.isEmpty()) throw Problem(R.string.nothing_to_share)
                 val saved = withContext(Dispatchers.IO) { saveDownload(app, "centrumum-spam-filter.txt", learned.toString().byteInputStream()) }
                 _state.update { it.copy(export = saved) }
             } finally {
@@ -697,7 +697,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     fun download(mail: Mail, attachment: Attachment) {
         if (attachment.id in _state.value.downloading) return
         if (_state.value.isSuspect(mail)) {
-            _state.update { it.copy(message = "This may be spam. Mark it as not spam to download its files.") }
+            _state.update { it.copy(message = text(R.string.suspect_download)) }
             return
         }
         run {
@@ -763,14 +763,18 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         Unit
     }
 
-    private fun failed(e: Exception) {
-        val text = when (e) {
-            is java.net.UnknownHostException, is java.net.ConnectException -> "No connection to Centrum"
-            is java.net.SocketTimeoutException -> "Centrum took too long to answer"
-            else -> e.message ?: "Something went wrong"
-        }
-        _state.update { it.copy(message = text, signedIn = settings.signedIn) }
+    private fun failed(e: Exception) = _state.update { it.copy(message = explain(e), signedIn = settings.signedIn) }
+
+    private fun explain(e: Exception) = when (e) {
+        is Problem -> text(e.text, *e.args)
+        is java.net.UnknownHostException, is java.net.ConnectException -> text(R.string.no_connection)
+        is java.net.SocketTimeoutException -> text(R.string.too_slow)
+        else -> e.message ?: text(R.string.something_wrong)
     }
+
+    private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
+
+    private fun count(id: Int, number: Int) = app.resources.getQuantityString(id, number, number)
 
     private companion object {
         const val UNDO_TIME = 5_000

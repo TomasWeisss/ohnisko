@@ -12,6 +12,6 @@ class App : Application() {
     val settings by lazy { Settings(this) }
     val api by lazy { Api(settings) }
     val logos by lazy { Logos(File(cacheDir, "logos")) }
-    val previews by lazy { Previews(api) }
+    val previews by lazy { Previews(this, api) }
     val checker by lazy { Checker(this, api, settings, previews) }
 }

@@ -2,6 +2,7 @@
 
 A small mail app for Centrum.cz, with a spam filter that runs on the phone. Not made by or connected to Centrum.
 
+- In Czech, Slovak and English. It follows the languages of the phone, and since Android 13 it can have its own in *Settings > Apps > Centrumum > Language*. The names of folders come from Centrum.
 - New mail is checked about every 15 minutes, which is the most Android allows. It is filtered first, so spam doesn't notify.
 - The filter knows common tricks such as disguised letters or posing as a well-known company, and learns from what you mark, the inbox and the people you wrote to. Nothing leaves the phone except requests to Centrum, unless you turn on pictures or logos.
 - It comes with a list of common spam domains and subjects, `app/src/main/resources/spam.txt`, so it works before learning anything.

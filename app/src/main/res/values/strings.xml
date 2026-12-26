@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared -->
+    <string name="no_subject">(no subject)</string>
+    <string name="unknown_sender">Unknown sender</string>
+    <string name="nobody_yet">Nobody yet</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+    <string name="undo">Undo</string>
+    <string name="remove">Remove</string>
+    <string name="labels">Labels</string>
+    <string name="settings">Settings</string>
+    <string name="new_mail">New mail</string>
+    <string name="suspected_spam">Suspected spam</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="mark_unread">Mark as unread</string>
+    <string name="mark_spam">Mark as spam</string>
+    <string name="not_spam">Not spam</string>
+    <string name="move_to_trash">Move to trash</string>
+    <string name="to">To</string>
+    <string name="cc">Cc</string>
+    <string name="bcc">Bcc</string>
+    <string name="date">Date</string>
+    <string name="subject">Subject</string>
+
+    <!-- Sign-in -->
+    <string name="sign_in">Sign in</string>
+    <string name="signing_in">Signing in…</string>
+    <string name="sign_in_about">Sign in with your Centrum account. The password is stored encrypted on this phone and only sent to Centrum.</string>
+    <string name="email">Email</string>
+    <string name="password">Password</string>
+
+    <!-- List of mails -->
+    <string name="write">Write</string>
+    <string name="folders">Folders</string>
+    <string name="search_folder">Search this folder</string>
+    <string name="search_label">Search this label</string>
+    <string name="close_search">Close search</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="select">Select</string>
+    <string name="read">Read</string>
+    <string name="unread">Unread</string>
+    <plurals name="unread_count">
+        <item quantity="one">%d unread</item>
+        <item quantity="other">%d unread</item>
+    </plurals>
+    <string name="has_attachment">Has attachment</string>
+    <string name="nothing_here">Nothing here</string>
+    <string name="nothing_found">Nothing found</string>
+    <string name="only_on_phone">Only on this phone</string>
+    <string name="storage_used">%1$s of %2$s used</string>
+    <string name="suspects_count">Suspected spam (%d)</string>
+    <string name="review">Review</string>
+    <string name="empty_trash">Empty trash</string>
+    <string name="empty_trash_title">Empty the trash?</string>
+    <string name="empty_trash_about">This deletes everything in it for good, also older mail that isn\'t loaded yet. You can\'t undo it.</string>
+    <string name="delete_for_good">Delete for good</string>
+
+    <!-- Reading -->
+    <string name="preview_from">From %s</string>
+    <string name="reply">Reply</string>
+    <string name="reply_all">Reply all</string>
+    <string name="forward">Forward</string>
+    <plurals name="show_earlier">
+        <item quantity="one">Show %d earlier mail</item>
+        <item quantity="other">Show %d earlier mails</item>
+    </plurals>
+    <string name="show_mail">Show this mail</string>
+    <string name="close_mail">Close this mail</string>
+    <string name="show_quote">Show the copy of earlier mails</string>
+    <string name="hide_quote">Hide earlier mails</string>
+    <string name="show_details">Show details</string>
+    <string name="hide_details">Hide details</string>
+    <string name="show_pictures">Show pictures</string>
+    <string name="show_pictures_once">Show pictures once</string>
+    <string name="hide_pictures">Hide pictures</string>
+    <string name="suspect_warning">Warning, suspected spam</string>
+    <string name="label">Label</string>
+    <string name="attachment">Attachment</string>
+    <string name="download">Download</string>
+    <plurals name="and_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+    <string name="forwarded">Forwarded · %s</string>
+    <string name="try_again">%s. Try again</string>
+    <string name="invitation">Invitation</string>
+    <string name="repeats">Repeats</string>
+    <string name="cancelled">Cancelled</string>
+    <string name="add_to_calendar">Add to calendar</string>
+    <string name="no_calendar">There is no calendar app on this phone</string>
+
+    <!-- Writing -->
+    <string name="save_and_close">Save and close</string>
+    <string name="discard">Discard</string>
+    <string name="attach">Attach files</string>
+    <string name="send">Send</string>
+    <string name="add">Add</string>
+    <string name="remove_file">Remove %s</string>
+    <string name="write_something">Write something</string>
+    <string name="earlier_mail">Earlier mail included</string>
+    <string name="remove_earlier_mail">Leave out the earlier mail</string>
+    <string name="name_or_email">Name or email</string>
+    <string name="recipients">Recipients</string>
+    <string name="not_an_address">“%s” isn\'t an email address</string>
+    <string name="no_recipients">Add who it is for first</string>
+    <string name="sending">Sending…</string>
+    <string name="sent">Sent</string>
+    <string name="saved_to_drafts">Saved to drafts</string>
+    <string name="draft_discarded">Draft discarded</string>
+
+    <!-- What was done -->
+    <plurals name="moved_to_trash">
+        <item quantity="one">Moved to trash</item>
+        <item quantity="other">Moved %d to trash</item>
+    </plurals>
+    <plurals name="marked_as_spam">
+        <item quantity="one">Marked as spam</item>
+        <item quantity="other">Marked %d as spam</item>
+    </plurals>
+    <plurals name="moved_to_inbox">
+        <item quantity="one">Moved to the inbox</item>
+        <item quantity="other">Moved %d to the inbox</item>
+    </plurals>
+    <string name="trash_emptied">Trash emptied</string>
+    <string name="noted">Noted</string>
+    <string name="noted_trusted">Noted. %s is trusted now</string>
+    <string name="checked_older">Checked %1$d mails, %2$d look like spam</string>
+    <string name="saved_to_downloads">Saved to Downloads</string>
+    <string name="open">Open</string>
+    <string name="no_app">No app on this phone opens %s</string>
+
+    <!-- Settings -->
+    <string name="spam_filter">Spam filter</string>
+    <string name="no_suspects">None in your inbox</string>
+    <plurals name="suspects_in_inbox">
+        <item quantity="one">%d mail in your inbox</item>
+        <item quantity="other">%d mails in your inbox</item>
+    </plurals>
+    <string name="move_spam">Move spam automatically</string>
+    <string name="move_spam_on">New spam goes to the spam folder without a notification. Look there for mistakes now and then.</string>
+    <string name="move_spam_off">Off: suspected spam stays in the inbox. Turn this on once the suspects look right.</string>
+    <string name="check_older">Check older mail</string>
+    <string name="check_older_about">Looks through the whole inbox once and lists suspects. Moves nothing.</string>
+    <plurals name="checking_older">
+        <item quantity="one">Checking… %d mail so far</item>
+        <item quantity="other">Checking… %d mails so far</item>
+    </plurals>
+    <string name="check">Check</string>
+    <string name="share_filter">Share what it learned</string>
+    <string name="share_filter_about">Saves the spam domains and words of spam subjects to Downloads, to send to others. Leaves out whole mails and your name.</string>
+    <string name="share">Share</string>
+    <string name="not_checked">New mail not checked yet</string>
+    <string name="last_checked">New mail last checked %s</string>
+    <string name="reading">Reading</string>
+    <string name="conversations">Conversations (experimental)</string>
+    <string name="conversations_about">Shows a mail together with its answers, and hides copies of earlier mails behind •••. It goes by the subject and the people, so it can be wrong.</string>
+    <string name="pictures">Pictures</string>
+    <string name="all_pictures">Always show pictures</string>
+    <string name="all_pictures_on">In all mail except spam. Senders can see your IP address and when you open their mail.</string>
+    <string name="all_pictures_off">Off: only from senders you allow with “Show pictures” in their mail.</string>
+    <string name="logos">Show sender logos</string>
+    <string name="logos_about">Website icons from DuckDuckGo. It sees the domains that write to you, but no addresses or mail. Never for suspected spam.</string>
+    <string name="account">Account</string>
+    <string name="account_about">The password is stored encrypted on this phone.</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_title">Sign out?</string>
+    <string name="sign_out_about">This also deletes your drafts and what the filter learned on this phone. Your other mail stays on Centrum.</string>
+
+    <!-- Suspects -->
+    <string name="suspects_none">Nothing in your inbox looks like spam.</string>
+    <string name="suspects_about">These are still in your inbox. The filter learns from what you decide.</string>
+    <plurals name="move_all_to_spam">
+        <item quantity="one">Move %d to spam</item>
+        <item quantity="other">Move all %d to spam</item>
+    </plurals>
+    <plurals name="move_to_spam_title">
+        <item quantity="one">Move %d mail to spam?</item>
+        <item quantity="other">Move %d mails to spam?</item>
+    </plurals>
+    <string name="move_to_spam_about">The filter learns from them. You can undo it in the spam folder one by one.</string>
+    <string name="move_to_spam">Move to spam</string>
+
+    <!-- Why something is spam -->
+    <string name="spam_sender">This sender sent spam before</string>
+    <string name="spam_domain">Spam often comes from %1$s</string>
+    <string name="spam_subject">Same subject as earlier spam</string>
+    <string name="spam_letters">Disguised letters: %1$s</string>
+    <string name="spam_zero">Zero instead of an O: %1$s</string>
+    <string name="spam_random">Contains random characters</string>
+    <string name="spam_address">Claims to be %1$s</string>
+    <string name="spam_brand">Claims to be %1$s, but comes from %2$s</string>
+
+    <!-- Notifications -->
+    <string name="sign_in_again">Sign in again</string>
+    <string name="sign_in_again_about">Centrum didn\'t accept the saved password. New mail isn\'t checked until you sign in.</string>
+
+    <!-- Problems -->
+    <string name="no_connection">No connection to Centrum</string>
+    <string name="too_slow">Centrum took too long to answer</string>
+    <string name="something_wrong">Something went wrong</string>
+    <string name="error_code">Centrum answered with error %d</string>
+    <string name="sign_in_failed">Centrum didn\'t accept this email and password</string>
+    <string name="no_message">Centrum sent no message</string>
+    <string name="no_folder">Centrum has no “%s” folder</string>
+    <string name="send_unanswered">Centrum didn\'t answer in time. Look into the sent mail before you try again</string>
+    <string name="send_problem">Centrum reported a problem. Look into the sent mail before you try again</string>
+    <string name="send_robot">Centrum wants to know that you aren\'t a robot. Send one mail from its own app or website, then try again</string>
+    <string name="mail_too_large">This mail is too large for Centrum</string>
+    <string name="files_too_large">Too large. Centrum takes 25 MB, and files grow by a third on the way</string>
+    <string name="file_too_large">%s is too large. Centrum takes about 18 MB of files</string>
+    <string name="this_file">This file</string>
+    <string name="cannot_create_file">The phone couldn\'t create the file</string>
+    <string name="cannot_write_file">The phone couldn\'t write the file</string>
+    <string name="cannot_read_file">The phone couldn\'t read the file</string>
+    <string name="cannot_store">The phone could not store the password safely</string>
+    <string name="nothing_to_share">Nothing to share yet. Mark more spam first.</string>
+    <string name="suspect_download">This may be spam. Mark it as not spam to download its files.</string>
+</resources>

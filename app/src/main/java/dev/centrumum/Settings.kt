@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** Mail in the inbox that the filter calls spam. */
-data class Caught(val mail: Mail, val reason: String)
+data class Caught(val mail: Mail, val reason: Reason)
 
 /** Everything the app keeps. The mail itself stays on the server, except for what the filter learns from. */
 class Settings(context: Context) {
@@ -24,10 +24,10 @@ class Settings(context: Context) {
 
     var token: String?
         get() = secrets.get("token")
-        set(value) { if (value == null) secrets.remove("token") else check(secrets.set("token", value)) { "The phone could not store the sign-in safely" } }
+        set(value) { if (value == null) secrets.remove("token") else if (!secrets.set("token", value)) throw Problem(R.string.cannot_store) }
 
     fun saveAccount(email: String, password: String) {
-        check(secrets.set("password", password)) { "The phone could not store the password safely" }
+        if (!secrets.set("password", password)) throw Problem(R.string.cannot_store)
         prefs.edit { putString("email", email) }
     }
 
@@ -94,14 +94,14 @@ class Settings(context: Context) {
     @get:Synchronized
     val caught: List<Caught>
         get() = read(caughtFile)?.optJSONArray("caught").objects().mapNotNull { o ->
-            o.optJSONObject("mail")?.let { Caught(mail(it), o.optString("reason")) }
+            o.optJSONObject("mail")?.let { Caught(mail(it), reason(o)) }
         }
 
     @Synchronized
     fun updateCaught(change: (List<Caught>) -> List<Caught>) {
         val list = change(caught).distinctBy { it.mail.id }.take(2000)
         write(caughtFile, JSONObject().put("caught", JSONArray(list.map {
-            JSONObject().put("mail", it.mail.toJson()).put("reason", it.reason)
+            JSONObject().put("mail", it.mail.toJson()).put("why", it.reason.why.name).put("details", JSONArray(it.reason.details))
         })))
     }
 
@@ -159,6 +159,12 @@ class Settings(context: Context) {
         new.renameTo(file)
     }
 }
+
+/** Older versions stored the text instead. */
+private fun reason(o: JSONObject) = Reason(
+    Why.entries.firstOrNull { it.name == o.optString("why") } ?: Why.OLD,
+    o.optJSONArray("details").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } },
+)
 
 /** [known] are the people the user wrote to. */
 class Lessons(val inbox: List<Mail>, val known: Set<String>)

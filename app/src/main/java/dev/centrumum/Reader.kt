@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
@@ -61,12 +64,15 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
 import java.util.Formatter
@@ -81,13 +87,13 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                 title = {}, modifier = Modifier.appears(),
                 // Or it would hide what comes from the row.
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                navigationIcon = { SmallIcon(R.drawable.ic_back, "Back", vm::close) },
+                navigationIcon = { SmallIcon(R.drawable.ic_back, stringResource(R.string.back), vm::close) },
                 actions = {
-                    SmallIcon(R.drawable.ic_mail_outline, "Mark as unread") { vm.mark(listOf(mail), read = false) }
+                    SmallIcon(R.drawable.ic_mail_outline, stringResource(R.string.mark_unread)) { vm.mark(listOf(mail), read = false) }
                     LabelButton(listOf(mail), state, vm)
-                    if (state.isSpam(mail)) TextButton(onClick = { vm.notSpam(listOf(mail), moved = true) }) { Text("Not spam") }
-                    else SmallIcon(R.drawable.ic_spam_outline, "Mark as spam") { vm.spam(listOf(mail)) }
-                    if (state.folderOf(mail)?.system != TRASH) SmallIcon(R.drawable.ic_delete_outline, "Move to trash") { vm.delete(listOf(mail)) }
+                    if (state.isSpam(mail)) TextButton(onClick = { vm.notSpam(listOf(mail), moved = true) }) { Text(stringResource(R.string.not_spam)) }
+                    else SmallIcon(R.drawable.ic_spam_outline, stringResource(R.string.mark_spam)) { vm.spam(listOf(mail)) }
+                    if (state.folderOf(mail)?.system != TRASH) SmallIcon(R.drawable.ic_delete_outline, stringResource(R.string.move_to_trash)) { vm.delete(listOf(mail)) }
                 },
             )
         },
@@ -146,7 +152,7 @@ private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailV
     val skipped = if (all || before <= 3) 0 else before - 2
     if (state.conversations) Subject(title(mail.subject, thread.size > 1))
     if (skipped > 0) {
-        TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Show $skipped earlier mails") }
+        TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(pluralStringResource(R.plurals.show_earlier, skipped, skipped)) }
         HorizontalDivider()
     }
     thread.drop(skipped).forEach { one ->
@@ -162,12 +168,12 @@ private fun Folded(mail: Mail, state: MailState, vm: MailViewModel) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val weight = if (mail.seen) FontWeight.Normal else FontWeight.Bold
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Show this mail") { vm.unfold(mail) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.show_mail)) { vm.unfold(mail) }.padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Avatar(mail.from, if (state.showsLogo(mail)) vm.logos else null)
         Column(Modifier.weight(1f)) {
-            Text(mail.from.label, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(mail.from.label.ifEmpty { stringResource(R.string.unknown_sender) }, fontWeight = weight, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (mail.preview.isNotBlank()) Text(preview(mail), color = quiet, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (mail.id in state.unfolding) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -178,6 +184,7 @@ private fun Folded(mail: Mail, state: MailState, vm: MailViewModel) {
 
 @Composable
 private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailState, vm: MailViewModel) {
+    val showQuote = stringResource(R.string.show_quote)
     var quote by rememberSaveable { mutableStateOf(false) }
     val (pictures, setPictures) = pictures(mail, body, state, vm)
     Header(mail, body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null, onFold = if (opened) null else ({ vm.unfold(mail) }))
@@ -194,7 +201,7 @@ private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailSta
     }
     MailPage(shown, pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
     if (body.quote != null) TextButton(onClick = { quote = !quote }, modifier = Modifier.padding(horizontal = 4.dp)) {
-        Text(if (quote) "Hide earlier mails" else "•••", modifier = if (quote) Modifier else Modifier.semantics { contentDescription = "Show the copy of earlier mails" })
+        Text(if (quote) stringResource(R.string.hide_quote) else "•••", modifier = if (quote) Modifier else Modifier.semantics { contentDescription = showQuote })
     }
     HorizontalDivider()
 }
@@ -202,7 +209,7 @@ private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailSta
 @Composable
 private fun Subject(subject: String) = SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) {
     val typography = MaterialTheme.typography
-    Text(subject.ifBlank { "(no subject)" }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value).semantics { heading() })
+    Text(subject.ifBlank { stringResource(R.string.no_subject) }, style = typography.titleLarge, modifier = Modifier.arrives("subject", typography.bodyMedium.fontSize.value / typography.titleLarge.fontSize.value).semantics { heading() })
 }
 
 @Composable
@@ -212,21 +219,21 @@ private fun Invitation(event: Event, subject: String) = Surface(
     val context = LocalContext.current
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val title = event.title.ifBlank { subject }
-    var problem by remember(event) { mutableStateOf<String?>(null) }
+    var problem by remember(event) { mutableStateOf(false) }
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Icon(painterResource(R.drawable.ic_event), contentDescription = "Invitation", tint = quiet, modifier = Modifier.size(24.dp))
+        Icon(painterResource(R.drawable.ic_event), contentDescription = stringResource(R.string.invitation), tint = quiet, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(eventTime(context, event), style = MaterialTheme.typography.bodyMedium)
-            if (event.repeats.isNotEmpty()) Text("Repeats", color = quiet, style = MaterialTheme.typography.bodySmall)
+            if (event.repeats.isNotEmpty()) Text(stringResource(R.string.repeats), color = quiet, style = MaterialTheme.typography.bodySmall)
             if (event.place.isNotEmpty()) Text(event.place, color = quiet, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (event.cancelled) Text("Cancelled", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
+            if (event.cancelled) Text(stringResource(R.string.cancelled), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelLarge)
             // In an unknown time zone it would end up at the wrong time.
             else if (event.strangeZone == null) FilledTonalButton(
-                onClick = { try { context.startActivity(addEvent(event, title)) } catch (_: ActivityNotFoundException) { problem = "There is no calendar app on this phone" } },
+                onClick = { try { context.startActivity(addEvent(event, title)) } catch (_: ActivityNotFoundException) { problem = true } },
                 modifier = Modifier.padding(top = 4.dp),
-            ) { Text("Add to calendar") }
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            ) { Text(stringResource(R.string.add_to_calendar)) }
+            if (problem) Text(stringResource(R.string.no_calendar), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -254,7 +261,7 @@ private fun addEvent(event: Event, title: String) = Intent(Intent.ACTION_INSERT,
 /** Fades out over the mail, because fading in a WebView is slow. */
 @Composable
 private fun NoText(visible: Boolean, error: String?, onRetry: () -> Unit) = AnimatedVisibility(visible, enter = EnterTransition.None, exit = fadeOut()) {
-    if (error == null) Waiting() else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TextButton(onClick = onRetry) { Text("$error. Try again") } }
+    if (error == null) Waiting() else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { TextButton(onClick = onRetry) { Text(stringResource(R.string.try_again, error)) } }
 }
 
 @Composable
@@ -264,10 +271,17 @@ private fun Answers(mail: Mail, body: MailBody?, state: MailState, vm: MailViewM
     val several = remember(mail, body) {
         body != null && replyTo(mail, body, state.email, all = true).recipients.size > replyTo(mail, body, state.email, all = false).recipients.size
     }
-    FilledTonalButton(onClick = { vm.reply(mail, body, all = false) }, modifier = Modifier.weight(1f)) { Text("Reply", maxLines = 1) }
-    if (several) FilledTonalButton(onClick = { vm.reply(mail, body, all = true) }, modifier = Modifier.weight(1f)) { Text("Reply all", maxLines = 1) }
-    FilledTonalButton(onClick = { vm.forward(mail, body) }, modifier = Modifier.weight(1f)) { Text("Forward", maxLines = 1) }
+    Answer(stringResource(R.string.reply)) { vm.reply(mail, body, all = false) }
+    if (several) Answer(stringResource(R.string.reply_all)) { vm.reply(mail, body, all = true) }
+    Answer(stringResource(R.string.forward)) { vm.forward(mail, body) }
 }
+
+/** Longer texts get more room and shrink if they have to, or "Odpovědět všem" would look the same as "Odpovědět". */
+@Composable
+private fun RowScope.Answer(text: String, onClick: () -> Unit) =
+    FilledTonalButton(onClick, Modifier.weight(text.length + 4f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(text, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize))
+    }
 
 /** Who wrote what and when. A tap on the sender shows the rest, and [onFold] hides the mail again. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -286,14 +300,14 @@ private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewMo
     Column(if (still) Modifier.animateContentSize() else Modifier) {
         Row(
             Modifier.fillMaxWidth()
-                .clickable(onClickLabel = if (details) "Hide details" else "Show details") { details = !details }
+                .clickable(onClickLabel = stringResource(if (details) R.string.hide_details else R.string.show_details)) { details = !details }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.arrives("avatar")) { Avatar(mail.from, if (state.showsLogo(mail)) vm.logos else null) }
             // The address moves along, out of the way of the title.
             Column(Modifier.weight(1f).arrives("person")) {
-                Text(mail.from.label, style = typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(mail.from.label.ifEmpty { stringResource(R.string.unknown_sender) }, style = typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // The address is always shown, because spam can choose any name.
                 if (mail.from.name.isNotBlank()) SelectionContainer(Modifier.appears()) { Text(mail.from.email, color = quiet, style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
             }
@@ -308,20 +322,20 @@ private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewMo
         if (details) Row(Modifier.appears().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SelectionContainer(Modifier.weight(1f)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Detail("To", mail.to.joinToString("\n") { it.full })
-                    Detail("Cc", body?.cc.orEmpty().joinToString("\n") { it.full })
-                    Detail("Date", DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
+                    Detail(stringResource(R.string.to), mail.to.joinToString("\n") { it.full })
+                    Detail(stringResource(R.string.cc), body?.cc.orEmpty().joinToString("\n") { it.full })
+                    Detail(stringResource(R.string.date), DateUtils.formatDateTime(LocalContext.current, mail.time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                if (onHidePictures != null) TextButton(onClick = onHidePictures) { Text("Hide pictures") }
-                if (onFold != null) TextButton(onClick = onFold) { Text("Close this mail") }
+                if (onHidePictures != null) TextButton(onClick = onHidePictures) { Text(stringResource(R.string.hide_pictures)) }
+                if (onFold != null) TextButton(onClick = onFold) { Text(stringResource(R.string.close_mail)) }
             }
         }
         FlowRow(Modifier.appears().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             state.labelsOf(mail).forEach { label ->
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_label), contentDescription = "Label", tint = label.tint, modifier = Modifier.size(16.dp))
+                    Icon(painterResource(R.drawable.ic_label), contentDescription = stringResource(R.string.label), tint = label.tint, modifier = Modifier.size(16.dp))
                     Text(label.name, color = quiet, style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -330,17 +344,17 @@ private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewMo
         val shown = if (details) attachments else attachments.take(3)
         shown.forEach {
             Row(
-                Modifier.appears().fillMaxWidth().clickable(onClickLabel = "Download") { vm.download(mail, it) }.heightIn(min = 40.dp).padding(start = 28.dp, end = 16.dp),
+                Modifier.appears().fillMaxWidth().clickable(onClickLabel = stringResource(R.string.download)) { vm.download(mail, it) }.heightIn(min = 40.dp).padding(start = 28.dp, end = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_attachment), contentDescription = "Attachment", tint = quiet, modifier = Modifier.size(16.dp))
+                Icon(painterResource(R.drawable.ic_attachment), contentDescription = stringResource(R.string.attachment), tint = quiet, modifier = Modifier.size(16.dp))
                 Text(it.name, style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
                 if (it.size > 0) Text(fileSize(it.size), color = quiet, style = small)
                 if (it.id in state.downloading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else Icon(painterResource(R.drawable.ic_download), contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp))
             }
         }
-        if (attachments.size > shown.size) Text("and ${attachments.size - shown.size} more", color = quiet, style = small, modifier = Modifier.appears().padding(start = 68.dp, top = 6.dp))
+        if (attachments.size > shown.size) Text((attachments.size - shown.size).let { pluralStringResource(R.plurals.and_more, it, it) }, color = quiet, style = small, modifier = Modifier.appears().padding(start = 68.dp, top = 6.dp))
         HorizontalDivider(Modifier.appears().padding(top = 12.dp))
     }
 }
@@ -355,24 +369,24 @@ private fun ForwardedFrom(mail: Forwarded) {
     Column(Modifier.appears()) {
         Row(
             Modifier.fillMaxWidth()
-                .clickable(onClickLabel = if (details) "Hide details" else "Show details") { details = !details }
+                .clickable(onClickLabel = stringResource(if (details) R.string.hide_details else R.string.show_details)) { details = !details }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Avatar(mail.from, null)
             Column(Modifier.weight(1f)) {
-                Text("Forwarded · ${mail.date}", color = quiet, style = typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(mail.from.label, style = typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.forwarded, mail.date), color = quiet, style = typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(mail.from.label.ifEmpty { stringResource(R.string.unknown_sender) }, style = typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (mail.from.name.isNotBlank() && mail.from.email.isNotEmpty()) SelectionContainer { Text(mail.from.email, color = quiet, style = typography.bodySmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
             }
             Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp).rotate(turn))
         }
         if (details) SelectionContainer(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Detail("To", mail.to)
-                Detail("Cc", mail.cc)
-                Detail("Date", mail.date)
-                Detail("Subject", mail.subject)
+                Detail(stringResource(R.string.to), mail.to)
+                Detail(stringResource(R.string.cc), mail.cc)
+                Detail(stringResource(R.string.date), mail.date)
+                Detail(stringResource(R.string.subject), mail.subject)
             }
         }
         HorizontalDivider()
@@ -385,7 +399,7 @@ private val Person.full get() = if (name.isBlank() || name.equals(email, ignoreC
 private fun Detail(name: String, value: String) {
     if (value.isEmpty()) return
     Row {
-        Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(48.dp))
+        Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(56.dp))
         Text(value, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -395,8 +409,8 @@ private fun Detail(name: String, value: String) {
 private fun ShowPictures(suspect: Boolean, onShow: () -> Unit) {
     val color = if (suspect) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     TextButton(onClick = onShow, colors = ButtonDefaults.textButtonColors(contentColor = color), modifier = Modifier.padding(horizontal = 4.dp)) {
-        if (suspect) Icon(painterResource(R.drawable.ic_warning), contentDescription = "Warning, suspected spam", modifier = Modifier.padding(end = 8.dp).size(18.dp))
-        Text(if (suspect) "Show pictures once" else "Show pictures")
+        if (suspect) Icon(painterResource(R.drawable.ic_warning), contentDescription = stringResource(R.string.suspect_warning), modifier = Modifier.padding(end = 8.dp).size(18.dp))
+        Text(stringResource(if (suspect) R.string.show_pictures_once else R.string.show_pictures))
     }
 }
 

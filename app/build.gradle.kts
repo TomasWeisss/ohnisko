@@ -17,6 +17,13 @@ android {
         versionName = "0.1"
     }
 
+    androidResources {
+        // Without this, Android would take the libraries' languages for the app's own, and not try the user's next one.
+        localeFilters += listOf("en", "cs", "sk")
+        // Offers them in Android's settings.
+        generateLocaleConfig = true
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

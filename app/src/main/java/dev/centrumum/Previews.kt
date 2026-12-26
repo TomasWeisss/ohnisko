@@ -1,5 +1,6 @@
 package dev.centrumum
 
+import android.content.Context
 import android.text.Html
 import android.util.Log
 import androidx.compose.runtime.Composable
@@ -19,7 +20,7 @@ val LocalPreviews = staticCompositionLocalOf<Previews?> { null }
 
 /** The start of each mail for the list. Of forwarded mail, Centrum only sends the lines that say who wrote it, so the rest has to be loaded. */
 // ponytail: only in memory, so each start loads them again. Keep them in a file if mailboxes with many forwards feel slow
-class Previews(private val api: Api) {
+class Previews(private val context: Context, private val api: Api) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val loaded = ConcurrentHashMap<String, Deferred<String>>()
 
@@ -27,21 +28,23 @@ class Previews(private val api: Api) {
         val short = shortPreview(mail)
         if (short.whole) return short.text
         return try {
-            loaded.computeIfAbsent(mail.id) { scope.async { load(mail) } }.await().ifEmpty { short.text }
+            loaded.computeIfAbsent(mail.id) { scope.async { load(mail) } }.await().ifEmpty { shown(short) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Tried again the next time it's shown.
             Log.w("Centrumum", "Couldn't load a preview", e)
             loaded.remove(mail.id)
-            short.text
+            shown(short)
         }
     }
 
     /** What is there without waiting. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun now(mail: Mail): String =
-        loaded[mail.id]?.takeIf { it.isCompleted && it.getCompletionExceptionOrNull() == null }?.getCompleted()?.ifEmpty { null } ?: shortPreview(mail).text
+        loaded[mail.id]?.takeIf { it.isCompleted && it.getCompletionExceptionOrNull() == null }?.getCompleted()?.ifEmpty { null } ?: shown(shortPreview(mail))
+
+    private fun shown(short: Short) = if (short.whole || short.text.isEmpty()) short.text else context.getString(R.string.preview_from, short.text)
 
     fun clear() = loaded.clear()
 
@@ -64,7 +67,7 @@ fun preview(mail: Mail): String {
     return text
 }
 
-/** [whole] unless there is more to load. */
+/** [whole] unless there is more to load. Then [text] is only who wrote that mail. */
 internal data class Short(val text: String, val whole: Boolean)
 
 private const val OTHER_LABEL = "(?:Komu|To|An|Datum|Dátum|Date|Sent|Gesendet|Předmět|Predmet|Subject|Betreff)\\s?:"
@@ -81,5 +84,5 @@ internal fun shortPreview(mail: Mail): Short {
     if (before.isNotEmpty()) return Short(before, true)
     val from = header.groupValues[2].trim(' ', '>')
     val name = from.replace(Regex("[<\\[(].*"), "").trim(' ', '"').ifEmpty { from.trim('<', ' ') }
-    return Short(if (name.isEmpty()) "" else "From $name", false)
+    return Short(name, false)
 }

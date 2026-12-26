@@ -1,5 +1,6 @@
 package dev.centrumum
 
+import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,10 +15,13 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
-class HttpError(val code: Int) : IOException("Centrum answered with error $code")
+/** Something to tell the user, in their language. */
+open class Problem(@param:StringRes val text: Int, vararg val args: Any) : IOException(args.joinToString())
+
+class HttpError(val code: Int) : Problem(R.string.error_code, code)
 
 /** Centrum doesn't accept the saved password (any more). */
-class SignInFailed : IOException("Centrum didn't accept this email and password")
+class SignInFailed : Problem(R.string.sign_in_failed)
 
 /**
  * The private API of Centrum's own Android app (2.1.338). Nothing about it is documented, so it can change at any time.
@@ -58,7 +62,7 @@ class Api(private val settings: Settings) {
 
     suspend fun body(id: String): MailBody {
         val answer = JSONObject(call("GET", "message/${encode(id)}?format=original&fqdn-images=1&require-inline-data=1"))
-        return mailBody(answer.optJSONObject("message") ?: throw IOException("Centrum sent no message"))
+        return mailBody(answer.optJSONObject("message") ?: throw Problem(R.string.no_message))
     }
 
     /** The headers of the original mail. Stops reading after them, because the files come in the same answer. */
@@ -81,14 +85,14 @@ class Api(private val settings: Settings) {
         move(ids, folders.id(INBOX))
     }
 
-    private fun List<Folder>.id(system: String) = firstOrNull { it.system == system }?.id ?: throw IOException("Centrum has no $system folder")
+    private fun List<Folder>.id(system: String) = firstOrNull { it.system == system }?.id ?: throw Problem(R.string.no_folder, system)
 
     suspend fun markRead(ids: List<String>, read: Boolean) = patch(if (read) "markRead" else "markUnread", ids)
     suspend fun move(ids: List<String>, folder: String) = patch("move", ids, "folderId" to folder)
     /** Deletes everything in the trash for good, also what isn't loaded here. */
     suspend fun emptyTrash(folders: List<Folder>) {
         // Nobody knows what Centrum would delete without a folder.
-        val trash = folders.id(TRASH).ifBlank { throw IOException("Centrum has no trash folder") }
+        val trash = folders.id(TRASH).ifBlank { throw Problem(R.string.no_folder, TRASH) }
         checked("DELETE", JSONObject().put("query", JSONObject().put("folder", trash)))
     }
 
@@ -114,9 +118,9 @@ class Api(private val settings: Settings) {
         val answer = try {
             JSONObject(post(from, draft))
         } catch (_: SocketTimeoutException) {
-            throw IOException("Centrum didn't answer in time. Look into the sent mail before you try again")
+            throw Problem(R.string.send_unanswered)
         }
-        if (answer.optString("status") != "ok") throw IOException("Centrum reported a problem. Look into the sent mail before you try again")
+        if (answer.optString("status") != "ok") throw Problem(R.string.send_problem)
     }
 
     /**
@@ -127,14 +131,14 @@ class Api(private val settings: Settings) {
         val account = JSONObject(call("GET", "sendmail"))
         // Centrum's app shows a captcha here, which only works in that app.
         if (account.optBoolean("locked") || account.optBoolean("spammer")) {
-            throw IOException("Centrum wants to know that you aren't a robot. Send one mail from its own app or website, then try again")
+            throw Problem(R.string.send_robot)
         }
         val fields = mapOf("from" to from.email, "to" to draft.recipients.joinToString(",") { it.person.email }, "recaptcha_token" to "")
         val body = withContext(Dispatchers.Default) { form(fields, eml(from, draft)) }
         return try {
             call("POST", "sendmail", body, ::text)
         } catch (e: HttpError) {
-            throw if (e.code == 413) IOException("This mail is too large for Centrum") else e
+            throw if (e.code == 413) Problem(R.string.mail_too_large) else e
         }
     }
 

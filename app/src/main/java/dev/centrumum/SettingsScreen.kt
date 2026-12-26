@@ -134,14 +134,14 @@ fun Suspects(suspects: List<Caught>, vm: MailViewModel, onOpen: (Mail, Origin) -
     Page("Suspected spam", onClose) {
         item(key = "about") {
             Note(if (suspects.isEmpty()) "Nothing in your inbox looks like spam." else "These are still in your inbox. The filter learns from what you decide.")
-            if (suspects.size > 1) FilledTonalButton(onClick = { marking = true }, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) { Text("Mark all ${suspects.size} as spam") }
+            if (suspects.size > 1) FilledTonalButton(onClick = { marking = true }, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) { Text("Move all ${suspects.size} to spam") }
             Spacer(Modifier.height(16.dp))
         }
         itemsIndexed(suspects, key = { _, it -> it.mail.id }) { i, caught ->
             Gap(Modifier.animateItem()) { CaughtRow(caught, vm, onOpen, ListItemDefaults.segmentedShapes(i, suspects.size)) }
         }
     }
-    if (marking) Confirm("Mark ${suspects.size} mails as spam?", "They move to the spam folder. You can undo it there one by one.", "Mark as spam", { marking = false }) { vm.spam(suspects.map { it.mail }) }
+    if (marking) Confirm("Move ${suspects.size} mails to spam?", "The filter learns from them. You can undo it in the spam folder one by one.", "Move to spam", { marking = false }) { vm.spam(suspects.map { it.mail }) }
 }
 
 /** A page with a large title that shrinks when scrolling. */

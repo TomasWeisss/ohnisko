@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.CalendarContract
 import android.text.format.DateUtils
@@ -56,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -119,7 +121,7 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
                     state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
                     if (pictures == false) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
                     body.forwarded?.let { ForwardedFrom(it) }
-                    MailPage(body.forwarded?.let { body.copy(text = it.text) } ?: body, pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
+                    MailPage(body.forwarded?.let { body.copy(text = it.text) } ?: body, pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
                 }
                 NoText(body == null, state.bodyError) { vm.open(mail) }
             }
@@ -194,12 +196,12 @@ private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailSta
     val shown = remember(body, quote) { if (forwarded != null) body.copy(text = forwarded.text) else if (quote || body.quote == null) body else body.copy(text = body.text.take(body.quote)) }
     if (forwarded != null) {
         if (forwarded.comment.isNotEmpty()) {
-            MailPage(body.copy(text = forwarded.comment), pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
+            MailPage(body.copy(text = forwarded.comment), pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
             HorizontalDivider()
         }
         ForwardedFrom(forwarded)
     }
-    MailPage(shown, pictures ?: state.showsPictures(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
+    MailPage(shown, pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
     if (body.quote != null) TextButton(onClick = { quote = !quote }, modifier = Modifier.padding(horizontal = 4.dp)) {
         Text(if (quote) stringResource(R.string.hide_quote) else "•••", modifier = if (quote) Modifier else Modifier.semantics { contentDescription = showQuote })
     }
@@ -417,12 +419,18 @@ private fun ShowPictures(suspect: Boolean, onShow: () -> Unit) {
 /**
  * Shows untrusted mail. Scripts never run, and until the user allows pictures nothing is loaded from the internet,
  * because that would tell the sender that the mail was opened. Pictures that came with the mail are always there, from [enclosed].
- * Links open in the browser. The [whole] mail is as high as its text, for a page that scrolls by itself.
+ * Links open in the browser, those of a [suspect] only after showing where they lead. The [whole] mail is as high as its text, for a page that scrolls by itself.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MailPage(body: MailBody, pictures: Boolean, enclosed: (String, String) -> ByteArray?, modifier: Modifier, whole: Boolean = false) {
+private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclosed: (String, String) -> ByteArray?, modifier: Modifier, whole: Boolean = false) {
     val page = mailPage(body, pictures)
+    val context = LocalContext.current
+    fun open(link: Uri) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, link)) } }
+    var asking by remember { mutableStateOf<Uri?>(null) }
+    // The WebView stays while the filter can change its mind.
+    val ask by rememberUpdatedState(suspect)
+    asking?.let { link -> Confirm("Open this link?", linkWarning(link.scheme, link.host, link.toString()), "Open anyway", { asking = null }) { open(link) } }
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -452,7 +460,7 @@ private fun MailPage(body: MailBody, pictures: Boolean, enclosed: (String, Strin
 
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         if (request.hasGesture() && request.url.scheme in setOf("http", "https", "mailto", "tel")) {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                            if (ask) asking = request.url else open(request.url)
                         }
                         return true
                     }
@@ -468,6 +476,16 @@ private fun MailPage(body: MailBody, pictures: Boolean, enclosed: (String, Strin
         },
         onRelease = { it.destroy() },
     )
+}
+
+/** What to know before opening a link in suspected spam. Its text can name any address, so this shows the real one. */
+internal fun linkWarning(scheme: String?, host: String?, link: String): String {
+    val what = when (scheme) {
+        "mailto" -> "It writes to the address below. An answer tells spammers that your address works."
+        "tel" -> "It calls the number below, which can be expensive."
+        else -> "It leads to ${host.orEmpty().ifEmpty { "an unknown website" }}. Don't enter a password or card number there."
+    }
+    return "This mail may be spam. $what\n\n${if (link.length > 300) link.take(300) + "…" else link}"
 }
 
 internal fun mailPage(body: MailBody, pictures: Boolean): String {

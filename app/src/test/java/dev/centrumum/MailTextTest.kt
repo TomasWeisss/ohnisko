@@ -38,6 +38,14 @@ class MailTextTest {
     }
 
     @Test
+    fun linksInSpamShowWhereTheyLead() {
+        val text = linkWarning("https", "evil.example", "https://bank.example@evil.example/" + "a".repeat(5000))
+        assertTrue("leads to evil.example." in text)
+        assertTrue(text.length < 600)
+        assertTrue("calls the number" in linkWarning("tel", null, "tel:+420900123456"))
+    }
+
+    @Test
     fun onlyBlockedPicturesAreCapped() {
         val body = MailBody(true, "<img src=\"https://a.example/a.png\">", emptyList(), emptyList())
         assertTrue("100vw" in mailPage(body, pictures = false))

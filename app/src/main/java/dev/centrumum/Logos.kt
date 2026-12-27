@@ -11,6 +11,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -28,9 +29,11 @@ class Logo(val image: ImageBitmap, val width: Float, val height: Float, val back
 class Logos(private val dir: File) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val loaded = mutableMapOf<String, Deferred<Logo?>>()
+    /** How often [clear] was used. */
+    private var clears = 0
 
     suspend fun get(domain: String): Logo? = try {
-        loaded.getOrPut(domain) { scope.async { load(domain) } }.await()
+        loaded.getOrPut(domain) { clears.let { now -> scope.async { load(domain, now) } } }.await()
     } catch (_: IOException) {
         // Tried again the next time it's shown.
         loaded.remove(domain)
@@ -41,18 +44,26 @@ class Logos(private val dir: File) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun known(domain: String): Logo? = loaded[domain]?.takeIf { it.isCompleted && it.getCompletionExceptionOrNull() == null }?.getCompleted()
 
+    @Synchronized
     fun clear() {
+        clears++
         loaded.clear()
         dir.deleteRecursively()
     }
 
-    private fun load(domain: String): Logo? {
+    /** The domains say who writes to the user, so nothing may be saved after the next of the [clears]. */
+    @Synchronized
+    private fun save(file: File, icon: ByteArray, clears: Int) {
+        if (clears != this.clears) throw CancellationException("Cleared")
+        dir.mkdirs()
+        file.writeBytes(icon)
+    }
+
+    private fun load(domain: String, clears: Int): Logo? {
         // Empty when there is no icon.
         val file = File(dir, domain)
         if (System.currentTimeMillis() - file.lastModified() > 30 * 24 * 3_600_000L) {
-            val icon = download(domain)
-            dir.mkdirs()
-            file.writeBytes(icon)
+            save(file, download(domain), clears)
         }
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, size)

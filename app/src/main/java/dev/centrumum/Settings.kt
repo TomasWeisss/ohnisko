@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlinx.coroutines.CancellationException
 
 /** Mail in the inbox that the filter calls spam. */
 data class Caught(val mail: Mail, val reason: Reason)
@@ -26,6 +27,18 @@ class Settings(context: Context) {
         get() = secrets.get("token")
         set(value) { if (value == null) secrets.remove("token") else if (!secrets.set("token", value)) throw Problem(R.string.cannot_store) }
 
+    /** Another one after each [forget]. */
+    @Volatile
+    var session = 0
+        private set
+
+    /**
+     * Does [work] unless the account was forgotten since [session]. A request that is on its way can't be stopped, so without this
+     * its answer could bring back what was deleted, or mix two accounts.
+     */
+    @Synchronized
+    fun <T> during(session: Int, work: () -> T): T = if (session == this.session) work() else throw CancellationException("Signed out")
+
     fun saveAccount(email: String, password: String) {
         if (!secrets.set("password", password)) throw Problem(R.string.cannot_store)
         prefs.edit { putString("email", email) }
@@ -38,7 +51,9 @@ class Settings(context: Context) {
     }
 
     /** For another account. */
+    @Synchronized
     fun forget() {
+        session++
         signOut()
         prefs.edit { clear() }
         caughtFile.delete()

@@ -30,12 +30,16 @@ class Api(private val settings: Settings) {
     private val signIn = Mutex()
 
     suspend fun signIn(email: String, password: String) {
+        settings.token = newToken(email, password)
+    }
+
+    private suspend fun newToken(email: String, password: String): String {
         val answer = try {
             withContext(Dispatchers.IO) { request("POST", "$MOBILE/user/login", Payload(JSONObject().put("email", email).put("password", password)), null, ::text) }
         } catch (e: HttpError) {
             throw if (e.code in 400..404) SignInFailed() else e
         }
-        settings.token = JSONObject(answer).optString("token").ifEmpty { throw SignInFailed() }
+        return JSONObject(answer).optString("token").ifEmpty { throw SignInFailed() }
     }
 
     suspend fun folders(): List<Folder> = JSONArray(call("GET", "folder")).objects().map(::folder)
@@ -169,14 +173,14 @@ class Api(private val settings: Settings) {
     private suspend fun renew(old: String?): String = signIn.withLock {
         settings.token?.takeIf { it != old } ?: run {
             // Repeated tries with a wrong password could lock the account, so the user has to sign in again.
+            val session = settings.session
             val password = settings.password ?: throw SignInFailed()
             try {
-                signIn(settings.email, password)
+                newToken(settings.email, password).also { settings.during(session) { settings.token = it } }
             } catch (e: SignInFailed) {
-                settings.signOut()
+                settings.during(session) { settings.signOut() }
                 throw e
             }
-            settings.token!!
         }
     }
 

@@ -6,6 +6,8 @@ import android.net.Uri
 import android.text.Html
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
+import android.webkit.CookieManager
+import android.webkit.WebView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,11 +19,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -135,6 +141,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         private set
     /** The [Kept.id]s on their way out. They stay stored until Centrum has them, but aren't shown as drafts. */
     private val sending = mutableSetOf<String>()
+    /** Not tied to the screen, so closing the app doesn't stop them. */
+    private val deliveries = (app as App).scope.let { it + SupervisorJob(it.coroutineContext.job) }
     /** The drafts on this phone. */
     var drafts by mutableStateOf(emptyList<Kept>())
         private set
@@ -167,9 +175,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         api.signIn(address, password)
         if (address != settings.email) {
             val token = settings.token
-            settings.forget()
+            withContext(Dispatchers.Main) { forget() }
             settings.token = token
-            forgetWriting()
         }
         settings.saveAccount(address, password)
         _state.value = MailState(signedIn = true, email = address)
@@ -178,15 +185,26 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun signOut() {
         CheckService.cancel(app)
+        viewModelScope.coroutineContext.cancelChildren()
+        forget()
+        _state.value = MailState(signedIn = false, email = "")
+    }
+
+    /** Deletes everything about the account from this phone. */
+    private fun forget() {
         listing?.cancel()
         reading?.cancel()
         older?.cancel()
         extras?.cancel()
         settings.forget()
+        // After the settings, because from then on no check can add one.
+        checker.dismissAll()
         forgetWriting()
         logos.clear()
         previews.clear()
-        _state.value = MailState(signedIn = false, email = "")
+        // The pictures of all mails share one cache, which only a WebView can clear.
+        WebView(app).apply { clearCache(true) }.destroy()
+        CookieManager.getInstance().removeAllCookies(null)
     }
 
     fun openFolder(folder: Folder) {
@@ -455,8 +473,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         val out = Outgoing(now)
         outgoing = out
         writing = null
-        // Not tied to the screen, so closing the app doesn't stop it.
-        out.job = attempt((app as App).scope) {
+        out.job = attempt(deliveries) {
             sending += now.id
             var sent = false
             try {
@@ -544,8 +561,9 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private suspend fun keep(now: Writing) {
         val draft = now.draft
+        val session = settings.session
         if (draft == Draft()) return removeDraft(now.id)
-        withContext(Dispatchers.IO) { settings.saveDraft(Kept(now.id, now.original, System.currentTimeMillis(), draft)) }
+        withContext(Dispatchers.IO) { settings.during(session) { settings.saveDraft(Kept(now.id, now.original, System.currentTimeMillis(), draft)) } }
         now.saved = draft
         showDrafts()
     }
@@ -570,7 +588,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun forgetWriting() {
         preparing?.cancel()
-        outgoing?.job?.cancel()
+        // Also those that can't be taken back any more, or a failed one would come back.
+        deliveries.coroutineContext.cancelChildren()
         outgoing = null
         writing = null
         people = emptyList()
@@ -600,8 +619,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Moves to the trash. Only [emptyTrash] deletes for good. */
     fun delete(mails: List<Mail>) = run {
         val trash = _state.value.folders.firstOrNull { it.system == TRASH } ?: throw Problem(R.string.no_folder, TRASH)
-        checker.exclusive {
-            api.move(mails.map { it.id }, trash.id)
+        checker.exclusive({ api.move(mails.map { it.id }, trash.id) }) {
             settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
             settings.dropLessons()
         }
@@ -616,8 +634,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun spam(mails: List<Mail>) = run {
-        checker.exclusive {
-            api.spam(mails.map { it.id }, _state.value.folders)
+        checker.exclusive({ api.spam(mails.map { it.id }, _state.value.folders) }) {
             settings.trusted -= mails.map { it.from.email }.toSet()
             settings.pictureSenders -= mails.map { it.from.email }.toSet()
             settings.cleared -= mails.map { it.key }.toSet()
@@ -633,8 +650,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     fun notSpam(mails: List<Mail>, moved: Boolean) = run {
         // Spam often pretends to come from the user, so their own address is never trusted.
         val trust = mails.map { it.from.email }.toSet() - settings.email - ""
-        checker.exclusive {
-            if (moved) api.notSpam(mails.map { it.id }, _state.value.folders)
+        checker.exclusive({ if (moved) api.notSpam(mails.map { it.id }, _state.value.folders) }) {
             settings.trusted += trust
             settings.cleared += mails.map { it.key }
             settings.learn(mails, spam = false)

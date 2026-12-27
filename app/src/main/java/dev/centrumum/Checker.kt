@@ -27,10 +27,17 @@ class Checker(private val context: Context, private val api: Api, private val se
     private val lock = Mutex()
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
-    /** Moves mail without a running check mixing old and new. */
-    suspend fun <T> exclusive(work: suspend () -> T): T = lock.withLock { work() }
+    /** Moves mail and then saves what that means, without a running check mixing old and new. */
+    suspend fun exclusive(move: suspend () -> Unit, save: () -> Unit) {
+        val session = settings.session
+        lock.withLock {
+            move()
+            settings.during(session, save)
+        }
+    }
 
     suspend fun check() = lock.withLock {
+        val session = settings.session
         if (!settings.signedIn) return@withLock
         val folders = api.folders()
         val inbox = folders.firstOrNull { it.system == INBOX } ?: throw Problem(R.string.no_folder, INBOX)
@@ -52,26 +59,29 @@ class Checker(private val context: Context, private val api: Api, private val se
         if (move && spam.isNotEmpty()) {
             api.spam(spam.map { it.id }, folders)
             // Only sure spam, so that one mistake doesn't lead to the next.
-            settings.learn(spam.filter { trick(it) != null }, spam = true)
+            settings.during(session) { settings.learn(spam.filter { trick(it) != null }, spam = true) }
         }
         // Suspects are listed anew each time, because the filter may know better by now and mail may be gone.
         // Those that checkOlder found lie further back than this check looks, so they stay.
         val reach = if (lessons.inbox.size < LESSON_PAGES * Api.PAGE) 0 else current.minOf { it.time }
-        settings.updateCaught { old ->
-            suspects.filter { !move || it.mail !in spam } +
-                olderSuspects(old, reach, cleared, settings.trusted)
+        settings.during(session) {
+            settings.updateCaught { old ->
+                suspects.filter { !move || it.mail !in spam } +
+                    olderSuspects(old, reach, cleared, settings.trusted)
+            }
+            settings.checked = before.orEmpty() + new.map { it.id }
+            settings.lastCheck = System.currentTimeMillis()
         }
         Log.i("Centrumum", "${current.size} in the inbox with ${suspects.size} spam, ${new.size} new with ${spam.size} spam")
-        settings.checked = before.orEmpty() + new.map { it.id }
-        settings.lastCheck = System.currentTimeMillis()
         if (before != null) {
-            (new - spam.toSet()).forEach { notify(it, MAIL_CHANNEL) }
-            if (!move) spam.forEach { notify(it, SUSPECT_CHANNEL) }
+            (new - spam.toSet()).forEach { notify(it, MAIL_CHANNEL, session) }
+            if (!move) spam.forEach { notify(it, SUSPECT_CHANNEL, session) }
         }
     }
 
     /** Looks through the whole inbox once and lists the suspects. Moves nothing. Returns how many mails there were and how many are suspects. */
     suspend fun checkOlder(progress: (Int) -> Unit): Pair<Int, Int> {
+        val session = settings.session
         // Not locked while loading, which can take minutes, so that mail can still be marked and moved.
         val folders = api.folders()
         val inbox = fetch(folders.firstOrNull { it.system == INBOX } ?: throw Problem(R.string.no_folder, INBOX), Int.MAX_VALUE, progress)
@@ -81,7 +91,7 @@ class Checker(private val context: Context, private val api: Api, private val se
             val skip = settings.cleared + marked.map { it.key }
             val filter = SpamFilter(settings.lessonSpam, inbox, lessons.known + settings.trusted, KnownSpam.shipped)
             val suspects = inbox.filter { it.key !in skip }.mapNotNull { mail -> filter.judge(mail).reason?.let { Caught(mail, it) } }
-            settings.updateCaught { suspects }
+            settings.during(session) { settings.updateCaught { suspects } }
             inbox.size to suspects.size
         }
     }
@@ -106,14 +116,15 @@ class Checker(private val context: Context, private val api: Api, private val se
 
     /** Done at most once a day. */
     private suspend fun fetchLessons(folders: List<Folder>): Lessons {
+        val session = settings.session
         val sent = fetch(folders.firstOrNull { it.system == SENT }, 4)
         val inbox = fetch(folders.firstOrNull { it.system == INBOX }, LESSON_PAGES)
         // Spam often pretends to come from the user's own address.
         val known = sent.flatMap { it.to }.map { it.email }.toSet() - settings.email.lowercase() - ""
-        return Lessons(inbox, known).also(settings::saveLessons)
+        return Lessons(inbox, known).also { settings.during(session) { settings.saveLessons(it) } }
     }
 
-    private suspend fun notify(mail: Mail, channel: String) {
+    private suspend fun notify(mail: Mail, channel: String, session: Int) {
         val preview = previews.get(mail)
         val open = Intent(context, MainActivity::class.java).putExtra(OPEN_MAIL, mail.toJson().toString()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val id = mail.id.hashCode()
@@ -121,22 +132,22 @@ class Checker(private val context: Context, private val api: Api, private val se
             NotificationChannel(MAIL_CHANNEL, context.getString(R.string.new_mail), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(SUSPECT_CHANNEL, context.getString(R.string.suspected_spam), NotificationManager.IMPORTANCE_MIN),
         ))
-        notifications.notify(
-            id,
-            Notification.Builder(context, channel)
-                .setSmallIcon(R.drawable.ic_mail)
-                .setContentTitle(mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
-                .setContentText(mail.subject.ifBlank { context.getString(R.string.no_subject) })
-                .setStyle(Notification.BigTextStyle().bigText(listOf(mail.subject, preview).filter { it.isNotBlank() }.joinToString("\n")))
-                .setWhen(mail.time).setShowWhen(true)
-                .setAutoCancel(true)
-                .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-                .build(),
-        )
+        val notification = Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_mail)
+            .setContentTitle(mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
+            .setContentText(mail.subject.ifBlank { context.getString(R.string.no_subject) })
+            .setStyle(Notification.BigTextStyle().bigText(listOf(mail.subject, preview).filter { it.isNotBlank() }.joinToString("\n")))
+            .setWhen(mail.time).setShowWhen(true)
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .build()
+        settings.during(session) { notifications.notify(id, notification) }
     }
 
     /** Otherwise new mail would silently stop showing up. */
-    fun askToSignIn() {
+    fun askToSignIn() = settings.during(settings.session) {
+        // The user signed out on purpose.
+        if (settings.email.isEmpty()) return@during
         notifications.createNotificationChannel(NotificationChannel(MAIL_CHANNEL, context.getString(R.string.new_mail), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         notifications.notify(
@@ -148,6 +159,8 @@ class Checker(private val context: Context, private val api: Api, private val se
     }
 
     fun dismiss(mail: Mail) = notifications.cancel(mail.id.hashCode())
+
+    fun dismissAll() = notifications.cancelAll()
 
     companion object {
         const val OPEN_MAIL = "mail"

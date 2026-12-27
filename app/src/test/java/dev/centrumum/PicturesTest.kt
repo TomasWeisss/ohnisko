@@ -8,7 +8,7 @@ import org.junit.Test
 class PicturesTest {
     private fun mail(email: String) = Mail("1", Person("", email), emptyList(), "Hi", "", 0, seen = true, answered = false, attachments = false)
     private val friend = mail("friend@example.com")
-    private val state = MailState(signedIn = true, email = "me@centrum.cz")
+    private val state = MailState(signedIn = true, email = "me@centrum.cz", verdicts = mapOf("1" to false))
 
     @Test fun offUntilAsked() {
         assertFalse(state.showsPictures(friend))
@@ -21,6 +21,14 @@ class PicturesTest {
         val on = state.copy(allPictures = true, pictureSenders = setOf("friend@example.com"))
         assertFalse(on.copy(folder = Folder("9", "Spam", 0, SPAM, 0), mails = listOf(friend)).showsPictures(friend))
         assertFalse(on.copy(caught = listOf(Caught(friend, Reason(Why.SENDER)))).showsPictures(friend))
+        assertFalse(on.copy(verdicts = mapOf("1" to true)).showsPictures(friend))
+    }
+
+    @Test fun nothingFromTheInternetBeforeTheFilterJudged() {
+        val on = state.copy(allPictures = true, logos = true, pictureSenders = setOf("friend@example.com"))
+        assertTrue(on.showsPictures(friend) && on.showsLogo(friend))
+        val early = on.copy(verdicts = emptyMap())
+        assertFalse(early.showsPictures(friend) || early.showsLogo(friend))
     }
 
     @Test fun knowsPicturesThatCameWithTheMail() {

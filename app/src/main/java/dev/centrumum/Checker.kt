@@ -25,6 +25,9 @@ import kotlinx.coroutines.sync.withLock
 /** Looks for new mail, filters it, and only then tells the user about it. */
 class Checker(private val context: Context, private val api: Api, private val settings: Settings, private val previews: Previews) {
     private val lock = Mutex()
+    /** The filter of the last check, and the [Settings.session] it belongs to. */
+    @Volatile
+    private var latest: Pair<Int, SpamFilter>? = null
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
     /** Moves mail and then saves what that means, without a running check mixing old and new. */
@@ -46,6 +49,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         val lessons = settings.lessons() ?: fetchLessons(folders)
         val current = inboxNow(page, lessons.inbox)
         val filter = SpamFilter(settings.lessonSpam, current, lessons.known + settings.trusted, KnownSpam.shipped)
+        latest = session to filter
         val cleared = settings.cleared
         val suspects = current.filter { it.key !in cleared }.mapNotNull { mail -> filter.judge(mail).reason?.let { Caught(mail, it) } }
         val before = settings.checked
@@ -77,6 +81,18 @@ class Checker(private val context: Context, private val api: Api, private val se
             (new - spam.toSet()).forEach { notify(it, MAIL_CHANNEL, session) }
             if (!move) spam.forEach { notify(it, SUSPECT_CHANNEL, session) }
         }
+    }
+
+    /** The [Mail.id]s of those [mails] that look like spam, from what is known without asking Centrum. */
+    fun suspects(mails: List<Mail>): Set<String> {
+        val session = settings.session
+        val trusted = settings.trusted
+        val filter = latest?.takeIf { it.first == session }?.second ?: settings.lessons(old = true).let { lessons ->
+            SpamFilter(settings.lessonSpam, lessons?.inbox ?: mails, lessons?.known.orEmpty() + trusted, KnownSpam.shipped).also { if (lessons != null) latest = session to it }
+        }
+        val cleared = settings.cleared
+        // The filter may be from before the user cleared them.
+        return mails.filter { it.key !in cleared && it.from.email !in trusted && filter.judge(it).spam }.map { it.id }.toSet()
     }
 
     /** Looks through the whole inbox once and lists the suspects. Moves nothing. Returns how many mails there were and how many are suspects. */

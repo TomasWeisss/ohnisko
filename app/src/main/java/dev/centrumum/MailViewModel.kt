@@ -73,6 +73,8 @@ data class MailState(
     val export: Saved? = null,
     val exporting: Boolean = false,
     val caught: List<Caught> = emptyList(),
+    /** Whether mail looks like spam, by [Mail.id]. [caught] only has what the last check found in the inbox. */
+    val verdicts: Map<String, Boolean> = emptyMap(),
     val moveSpam: Boolean = false,
     val allPictures: Boolean = false,
     val logos: Boolean = false,
@@ -86,21 +88,27 @@ data class MailState(
 
     fun labelsOf(mail: Mail) = labels.filter { it.id in mail.labels }
 
+    /** The folder of any mail, also one that isn't in the list. */
+    fun homeOf(mail: Mail) = mails.firstOrNull { it.id == mail.id }?.let(::folderOf) ?: folders.firstOrNull { it.id == mail.folder }
+
     /** Whether [mail] is in this [system] folder. Suspects and notifications can be opened while it is shown, but are in the inbox. */
     fun isIn(mail: Mail, system: String) = mails.firstOrNull { it.id == mail.id }?.let(::folderOf)?.system == system
 
     fun isSpam(mail: Mail) = isIn(mail, SPAM)
 
-    /** In the spam folder, or still in the inbox but caught by the filter. */
-    fun isSuspect(mail: Mail) = isSpam(mail) || caught.any { it.mail.isSame(mail) }
+    /** In the spam folder, or somewhere else but the filter thinks it's spam. */
+    fun isSuspect(mail: Mail) = isSpam(mail) || verdicts[mail.id] == true || caught.any { it.mail.isSame(mail) }
 
     /** How many suspects the user still has to decide about. None are announced when the filter moves spam by itself. */
     val toReview get() = if (!moveSpam && folder?.system == INBOX && label == null && search.isEmpty()) caught.size else 0
 
-    fun showsPictures(mail: Mail) = !isSuspect(mail) && (allPictures || mail.from.email in pictureSenders)
+    /** Judged and fine. Mail that isn't judged yet gets nothing from the internet. */
+    private fun isClear(mail: Mail) = mail.id in verdicts && !isSuspect(mail)
+
+    fun showsPictures(mail: Mail) = isClear(mail) && (allPictures || mail.from.email in pictureSenders)
 
     /** A logo would make spam look real. */
-    fun showsLogo(mail: Mail) = logos && !isSuspect(mail)
+    fun showsLogo(mail: Mail) = logos && isClear(mail)
 
     /** Spam often pretends to come from the user, so their own address is never remembered. */
     fun canRemember(mail: Mail) = !isSuspect(mail) && mail.from.email !in setOf("", email)
@@ -235,7 +243,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             if (folder == null && label == null) return@run
             val mails = api.mails(folder?.id, search = _state.value.search, label = label?.id)
             // ponytail: older mail that was changed elsewhere stays as it was until a fresh start, reload all pages if that matters
-            _state.update { it.copy(mails = if (fresh) mails else inboxNow(mails, it.mails), more = mails.size >= Api.PAGE, loading = false, refreshes = it.refreshes + 1) }
+            val verdicts = judge(mails, folder)
+            _state.update { it.copy(verdicts = it.verdicts + verdicts, mails = if (fresh) mails else inboxNow(mails, it.mails), more = mails.size >= Api.PAGE, loading = false, refreshes = it.refreshes + 1) }
             if (folder?.system == INBOX) quietly {
                 val bulk = folders.firstOrNull { it.system == BULK }?.let { api.mails(it.id).firstOrNull() }
                 _state.update { it.copy(bulk = bulk) }
@@ -260,7 +269,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             // Rounded down: after deleting some, the last page is loaded again to not skip what moved up.
             val page = api.mails(now.folder?.id, now.mails.size / Api.PAGE, now.search, now.label?.id)
             // New mail shifts the pages, so some can come twice.
-            _state.update { s -> s.copy(mails = (s.mails + page).distinctBy { it.id }, more = page.size >= Api.PAGE) }
+            val verdicts = judge(page, now.folder)
+            _state.update { s -> s.copy(verdicts = s.verdicts + verdicts, mails = (s.mails + page).distinctBy { it.id }, more = page.size >= Api.PAGE) }
         }
     }
 
@@ -270,6 +280,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             checker.check()
         } finally {
             showFilter()
+            judgeAgain()
         }
         if (settings.moveSpam && _state.value.folder?.system == INBOX && _state.value.search.isEmpty()) refresh()
     }
@@ -289,6 +300,21 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Whether [mails] look like spam. Without a [folder] each is looked up in its own. */
+    private fun judge(mails: List<Mail>, folder: Folder? = null): Map<String, Boolean> {
+        val state = _state.value
+        // The user's own mail may look like anything.
+        val own = mails.filter { (folder ?: state.homeOf(it))?.system in setOf(SENT, DRAFTS) }.map { it.id }.toSet()
+        val suspects = checker.suspects(mails.filter { it.id !in own })
+        return mails.associate { it.id to (it.id in suspects) }
+    }
+
+    /** After the filter learned something. */
+    private suspend fun judgeAgain() = withContext(Dispatchers.Default) {
+        val verdicts = _state.value.let { judge((it.mails + it.thread + listOfNotNull(it.open)).distinctBy { mail -> mail.id }) }
+        _state.update { it.copy(verdicts = it.verdicts + verdicts) }
+    }
+
     private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, conversations = settings.conversations, logos = settings.logos, pictureSenders = settings.pictureSenders) }
 
     fun open(mail: Mail) {
@@ -298,12 +324,15 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(open = mail, body = null, bodyError = null, event = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet()) }
         reading = viewModelScope.launch {
             try {
+                val verdict = withContext(Dispatchers.Default) { judge(listOf(mail)) }
+                _state.update { it.copy(verdicts = it.verdicts + verdict) }
                 val others = if (settings.conversations) async { soon { conversation(mail) } } else null
                 val loaded = api.body(mail.id)
                 // Together, or the text would jump when the others come.
                 val thread = others?.await().orEmpty()
                 val body = withQuote(mail, loaded, thread)
-                _state.update { it.copy(body = body, thread = thread) }
+                val verdicts = withContext(Dispatchers.Default) { judge(thread) }
+                _state.update { it.copy(body = body, thread = thread, verdicts = it.verdicts + verdicts) }
                 if (!mail.seen) {
                     api.markRead(listOf(mail.id), true)
                     change(mail.copy(seen = true))
@@ -659,6 +688,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         if (moved) gone(mails, count(R.plurals.moved_to_inbox, mails.size)) else {
             mails.forEach(checker::dismiss)
             showFilter()
+            judgeAgain()
             _state.update { it.copy(message = if (trust.isEmpty()) text(R.string.noted) else text(R.string.noted_trusted, mails.first().from.label)) }
         }
         // The filter may think differently about similar mail now.

@@ -127,9 +127,9 @@ class Settings(context: Context) {
     /** [marked] without spam that pretends to come from the user, or their notes to themselves would count as spam too. */
     val lessonSpam get() = marked.filter { it.from.email != email }
 
-    /** What the filter learned from the mailbox, or null if that is missing or older than a day. */
+    /** What the filter learned from the mailbox, or null if that is missing, or older than a day unless [old] is fine too. */
     @Synchronized
-    fun lessons(): Lessons? = read(lessonsFile)?.takeIf { System.currentTimeMillis() - it.optLong("time") < 24 * 3_600_000L }?.let { o ->
+    fun lessons(old: Boolean = false): Lessons? = read(lessonsFile)?.takeIf { old || System.currentTimeMillis() - it.optLong("time") < 24 * 3_600_000L }?.let { o ->
         Lessons(o.optJSONArray("inbox").objects().map(::mail), o.optJSONArray("known").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) }.toSet() })
     }
 

@@ -3,6 +3,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// The release workflow tags v<year>.<week>.<build of the week>. A build from any other commit gets the last tag plus the
+// commit, such as 2026.52.3-2-g404dad9-dirty, or only the commit if there is no tag.
+val appVersion = providers.exec {
+    commandLine("git", "describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*")
+    isIgnoreExitValue = true
+}.standardOutput.asText.get().trim().removePrefix("v").ifEmpty { "dev" }
+
 android {
     namespace = "dev.centrumum"
     compileSdk {
@@ -13,8 +20,24 @@ android {
         applicationId = "dev.centrumum"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        // 2026.52.3 becomes 202652003. Android only installs updates whose code is not lower.
+        versionCode = Regex("""^(\d{4})\.(\d{1,2})\.(\d{1,3})(-|$)""").find(appVersion)?.destructured
+            ?.let { (year, week, build) -> year.toInt() * 100_000 + week.toInt() * 1000 + build.toInt() } ?: 1
+        versionName = appVersion
+        // ./gradlew installDebug -PidSuffix=.test installs a second copy with its own data.
+        (findProperty("idSuffix") as String?)?.let { applicationIdSuffix = it }
+    }
+
+    // Set by the release workflow. Without it, assembleRelease makes an unsigned APK.
+    System.getenv("KEYSTORE_FILE")?.let { keystore ->
+        val password = System.getenv("KEYSTORE_PASSWORD")
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = password
+            keyAlias = "release"
+            keyPassword = password
+        }
+        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
     }
 
     androidResources {

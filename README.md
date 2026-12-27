@@ -29,6 +29,8 @@ Needs the Android SDK and the Java runtime of Android Studio.
 ./gradlew testDebugUnitTest installDebug
 ```
 
+Every push to `main` builds a signed APK and publishes it as a GitHub release, see `.github/workflows/release.yml`. Work happens on `dev`. A debug build can't replace a release that is already installed, or the other way round. With `-PidSuffix=.test` it is installed next to it.
+
 Spammers change domains every few weeks, so before a release update the list from what you marked on a phone with a debug build:
 
 ```

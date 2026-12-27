@@ -57,7 +57,7 @@ class Previews(private val context: Context, private val api: Api) {
 }
 
 /** How [text] starts, on one line. Leaves out the ">" of quotes, styles that some senders leave in plain text, and the invisible characters of newsletters. */
-internal fun firstWords(text: String) = text.replace(Regex("(?m)^[ \\t]*>[> \\t]*"), "").replace(Regex("[^\\s{}]+\\s*\\{[^{}]*:[^{}]*(\\}|\\z)"), "")
+internal fun firstWords(text: String) = text.replace(Regex("(?m)^[ \\t]*>[> \\t]*"), "").replace(Regex("(?<![^\\s{}])[^\\s{}]++\\s*\\{[^{}:]*:[^{}]*(\\}|\\z)"), "")
     .replace(Regex("[\\p{Cf}\\u034f\\ufffc]"), "").replace(Regex("[\\s\\p{Z}]+"), " ").trim().take(200)
 
 @Composable

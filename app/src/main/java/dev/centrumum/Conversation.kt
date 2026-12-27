@@ -39,9 +39,9 @@ private val SUBJECT = Regex("\\b(P\\S{1,8}edm\\S{1,8}t|Predmet|Subject|Betreff)\
 private val TAG = Regex("<[^<>]*>")
 /** Empty space and lines such as "--- Original message ---" right before the quote, but no pictures. Never tries twice, or long lines would take forever. */
 private val BEFORE = Regex("(?:<(?!img\\b)[^<>]*>|\\s|&nbsp;|&#160;|&gt;|(?<![^\\s>])>|[-_]{4,}+(?:[^<>\\n]{0,40}?[-_]{4,}+)?+)++$")
-private val MARKED = Regex("<(div|blockquote)\\b[^>]*(gmail_quote|moz-cite-prefix|yahoo_quoted|type=[\"']?cite|margin:\\s?16px 0)[^>]*>", RegexOption.IGNORE_CASE)
-private val OUTLOOK = Regex("<div\\b[^>]*\\bid=[\"']?(divRplyFwdMsg|appendonsend)\\b[^>]*>", RegexOption.IGNORE_CASE)
-private val BLOCK = Regex("<(/?)blockquote\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val MARKED = Regex("<(div|blockquote)\\b(?>[^<>]*?(gmail_quote|moz-cite-prefix|yahoo_quoted|type=[\"']?cite|margin:\\s?16px 0))[^<>]*>", RegexOption.IGNORE_CASE)
+private val OUTLOOK = Regex("<div\\b(?>[^<>]*?\\bid=[\"']?(divRplyFwdMsg|appendonsend)\\b)[^<>]*>", RegexOption.IGNORE_CASE)
+private val BLOCK = Regex("<(/?)blockquote\\b[^<>]*>", RegexOption.IGNORE_CASE)
 
 /**
  * Where the copy of the earlier mails starts in the text of [body], or null if there is none. Also null when in doubt: for forwarded
@@ -61,7 +61,8 @@ internal fun quoteStart(subject: String, body: MailBody, answer: Boolean): Int? 
 
 /** Most mail programs repeat who wrote the earlier mail, when, and about what. */
 private fun headerStart(text: String): Int? {
-    val at = FROM.findAll(text).firstOrNull {
+    // Each needs a closer look, so not for a mail that is full of them.
+    val at = FROM.findAll(text).take(100).firstOrNull {
         val next = text.substring(it.range.first, minOf(text.length, it.range.first + 6000)).replace(TAG, " ").let(::unescape).take(800)
         DATE.containsMatchIn(next) && SUBJECT.containsMatchIn(next)
     }?.range?.first ?: return null
@@ -78,20 +79,21 @@ private val LABELS = mapOf(
     "date" to setOf("datum", "date", "sent", "odeslano", "odoslane", "gesendet"), "subject" to setOf("predmet", "subject", "betreff"),
     "reply" to setOf("odpoved na", "reply-to", "antwort an"),
 ).flatMap { (field, labels) -> labels.map { it to field } }.toMap()
-private val BREAK = Regex("<br\\b[^>]*>|</?(p|div|table|tr|li|blockquote|h\\d)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val BREAK = Regex("<br\\b[^<>]*>|</?(p|div|table|tr|li|blockquote|h\\d)\\b[^<>]*>", RegexOption.IGNORE_CASE)
 private val NEWLINE = Regex("\n")
 /** Empty space after the lines. Leaves tags that open something, because they belong to the mail. */
-private val AFTER = Regex("(?:\\s|&nbsp;|&#160;|&gt;|>|<br\\b[^>]*>|</[a-z]+\\s*>)*+", RegexOption.IGNORE_CASE)
+private val AFTER = Regex("(?:\\s|&nbsp;|&#160;|&gt;|>|<br\\b[^<>]*>|</[a-z]+\\s*>)*+", RegexOption.IGNORE_CASE)
 /** Apple Mail and Mailmate have no line around it. */
 private val INTRO = Regex("(Begin forwarded message|Forwarded message|Začátek přeposílané zprávy)\\s?:(<[^<>]*>|\\s|&nbsp;)*+$", RegexOption.IGNORE_CASE)
-private val STYLES = Regex("<style\\b.*?</style\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val STYLES = Regex("<style\\b.*?(</style\\s*>|\\z)", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val SPACES = Regex("[\\s\u00a0]+")
 private val ACCENT = Regex("&([a-zA-Z])(acute|caron|uml|ring);")
 private val ACCENTS = mapOf("acute" to "\u0301", "caron" to "\u030C", "uml" to "\u0308", "ring" to "\u030A")
 
 /** The mail that [body] forwards, or null if there is none. With a comment before it, the [subject] has to say that it was forwarded. */
 internal fun forwarded(subject: String, body: MailBody): Forwarded? {
     val text = body.text
-    val breaks = (if (body.html) BREAK else NEWLINE).findAll(text).map { it.range }.toList()
+    val breaks = (if (body.html) BREAK else NEWLINE).each(text).map { it.start() until it.end() }.toList()
     val lines = (listOf(0) + breaks.map { it.last + 1 }).zip(breaks.map { it.first } + text.length) { from, to -> from to to }
     fun read(i: Int) = lines[i].let { (from, to) -> line(text.substring(from, to), body.html) }
     for (first in lines.indices) {
@@ -118,12 +120,12 @@ internal fun forwarded(subject: String, body: MailBody): Forwarded? {
         }
         if (!complete()) continue
         val from = fields.getValue("from")
-        val email = ADDRESS.find(from)?.value.orEmpty()
+        val email = ADDRESS.find(from.take(1000))?.value.orEmpty()
         val name = from.replace(Regex("[<\\[(].*"), "").trim(' ', '"', '\'').takeIf { !it.equals(email, ignoreCase = true) }.orEmpty()
         if (name.isEmpty() && email.isEmpty()) return null
         val above = text.take(lines[first].first)
         // Both parts need them.
-        val styles = if (body.html) STYLES.findAll(above).joinToString("") { it.value } else ""
+        val styles = if (body.html) STYLES.each(above).joinToString("") { it.group() } else ""
         var before = if (body.html) above.replace(STYLES, "") else above
         repeat(2) { before = before.dropEmptyEnd().replace(INTRO, "") }
         val comment = if (isBlank(before)) "" else styles + before
@@ -145,7 +147,7 @@ private fun String.dropEmptyEnd(): String {
 /** What is visible of a line, without the ">" of quotes. */
 private fun line(raw: String, html: Boolean): String {
     val text = if (html) unescape(raw.replace(TAG, " ").replace(ACCENT) { it.groupValues[1] + ACCENTS[it.groupValues[2]] }) else raw
-    return Normalizer.normalize(text, Normalizer.Form.NFC).replace(Regex("[\\s\u00a0]+"), " ").trimStart('>', ' ').trimEnd()
+    return Normalizer.normalize(text, Normalizer.Form.NFC).replace(SPACES, " ").trimStart('>', ' ').trimEnd()
 }
 
 private fun field(line: String): Pair<String, String>? {
@@ -158,10 +160,11 @@ private fun field(line: String): Pair<String, String>? {
 private fun endsQuoted(text: String, start: Int): Boolean {
     var depth = 0
     var end = -1
-    for (tag in BLOCK.findAll(text, start)) {
-        if (depth == 0 && end >= 0 && !isBlank(text.substring(end, tag.range.first))) return false
-        depth = if (tag.groupValues[1].isEmpty()) depth + 1 else maxOf(0, depth - 1)
-        end = tag.range.last + 1
+    for (tag in BLOCK.each(text)) {
+        if (tag.start() < start) continue
+        if (depth == 0 && end >= 0 && !isBlank(text.substring(end, tag.start()))) return false
+        depth = if (tag.group(1).isNullOrEmpty()) depth + 1 else maxOf(0, depth - 1)
+        end = tag.end()
     }
     return end >= 0 && (depth > 0 || isBlank(text.substring(end)))
 }
@@ -177,7 +180,7 @@ private fun arrowStart(text: String): Int? {
     return lines.take(first).sumOf { it.length + 1 }.coerceAtMost(text.length)
 }
 
-private val INVISIBLE = Regex("<(style|head|title)\\b.*?</\\1\\s*>|<!--.*?-->|<(?!img\\b)[^<>]*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val INVISIBLE = Regex("<(style|script|title)\\b.*?(</\\1\\s*>|\\z)|<!--(-?>|.*?(-->|\\z))|<(?!img\\b)[^<>]*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
 private fun isBlank(html: String) = unescape(html.replace(INVISIBLE, "")).replace("&#160;", "").replace('\u00a0', ' ').isBlank()
 
@@ -186,7 +189,7 @@ private val ID = Regex("<[!-;=?-~]{1,250}>")
 /** The ids an answer has to name, from the [head] of the mail it answers: that of the mail itself is the last. */
 internal fun references(head: String): List<String> {
     val lines = head.replace("\r\n", "\n").replace(Regex("\n[ \t]+"), " ").split('\n')
-    fun ids(name: String) = lines.filter { it.startsWith("$name:", ignoreCase = true) }.flatMap { line -> ID.findAll(line).map { it.value } }
+    fun ids(name: String) = lines.filter { it.startsWith("$name:", ignoreCase = true) }.flatMap { line -> ID.each(line).map { it.group() } }
     val own = ids("Message-ID").firstOrNull() ?: return emptyList()
     val before = (ids("References").ifEmpty { ids("In-Reply-To") } - own).distinct()
     // The first and the newest are enough to find the conversation.

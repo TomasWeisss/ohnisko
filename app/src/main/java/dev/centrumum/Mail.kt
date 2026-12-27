@@ -2,6 +2,7 @@ package dev.centrumum
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.regex.Matcher
 
 data class Person(val name: String, val email: String) {
     /** Empty if nothing is known. */
@@ -113,8 +114,10 @@ fun mailBody(o: JSONObject) = MailBody(
 internal fun plainName(name: String) = unescape(name).replace("\\'", "'").replace("\\\"", "\"")
 
 /** Mail without HTML comes ready for a web page too, with a tag at every line end and around every web address. */
-internal fun plainText(text: String) = unescape(text.replace(Regex("<a href=\"([^\"]*)\"[^>]*>\\1</a>"), "$1").replace(Regex("<br ?/?>(\\r?\\n)?"), "\n"))
+internal fun plainText(text: String) = unescape(text.replace(Regex("<a href=\"([^\"]*)\"[^<>]*>\\1</a>"), "$1").replace(Regex("<br ?/?>(\\r?\\n)?"), "\n"))
 
+// Patterns for mail stop at the next tag, never try twice within one, and let what is never closed go on to the end, as browsers do.
+// Otherwise a single large mail could keep the app busy for minutes, see HostileMailTest.
 private val MARKUP = Regex(
     "<!--.*?(-->|\\z)|<(head|style|script)\\b.*?(</\\2\\s*>|\\z)|<![^>]*(>|\\z)|</?[a-z][a-z0-9:]*(\\s[^>]*|/)?(>|\\z)",
     setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
@@ -130,7 +133,7 @@ private val ENCLOSED_PICTURE = Regex("${Regex.escape(ENCLOSED)}([0-9a-fA-F]+)/([
 /** The ids of the mail and of the attachment, or null if [url] is something else. */
 internal fun enclosedPicture(url: String) = ENCLOSED_PICTURE.matchEntire(url)?.destructured?.let { (mail, id) -> mail to id }
 
-private val OWN_IMAGE = Regex("<img\\b[^>]*\\ssrc\\s*=\\s*[\"']?(data:|${Regex.escape(ENCLOSED)})[^>]*>", RegexOption.IGNORE_CASE)
+private val OWN_IMAGE = Regex("<img\\b(?>[^<>]*?\\ssrc\\s*=\\s*[\"']?(data:|${Regex.escape(ENCLOSED)}))[^<>]*>", RegexOption.IGNORE_CASE)
 private val PICTURE = Regex("<img|background", RegexOption.IGNORE_CASE)
 
 /** Whether [html] may have pictures from the internet, not only ones that came with it. */
@@ -142,16 +145,36 @@ private val WEB = Regex("https?://[^\\s<>\"]*[^\\s<>\".,;:!?')\\]]", RegexOption
 /** Plain [text] for a web page, with links that work. */
 internal fun linked(text: String): String {
     var end = 0
-    return WEB.findAll(text).joinToString("") {
-        val before = text.substring(end, it.range.first)
-        end = it.range.last + 1
-        "${escape(before)}<a href=\"${escape(it.value)}\">${escape(it.value)}</a>"
+    return WEB.each(text).joinToString("") {
+        val before = text.substring(end, it.start())
+        end = it.end()
+        "${escape(before)}<a href=\"${escape(it.group())}\">${escape(it.group())}</a>"
     } + escape(text.substring(end))
 }
 
-internal fun unescape(text: String) = text
-    .replace(Regex("&#(\\d{1,5});")) { it.groupValues[1].toInt().toChar().toString() }
+private val NUMBERED = Regex("&#(\\d{1,5});")
+
+internal fun unescape(text: String) = NUMBERED.replaceEach(text) { it.group(1)!!.toInt().toChar().toString() }
     .replace("&nbsp;", " ").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+/**
+ * All matches in [text], each only until the next. On Android, findAll and replace with a function copy the whole text again for every
+ * match, which takes seconds for a large mail.
+ */
+internal fun Regex.each(text: String): Sequence<Matcher> = sequence {
+    val matcher = toPattern().matcher(text)
+    while (matcher.find()) yield(matcher)
+}
+
+internal fun Regex.replaceEach(text: String, replacement: (Matcher) -> String): String {
+    val out = StringBuilder()
+    var done = 0
+    for (match in each(text)) {
+        out.append(text, done, match.start()).append(replacement(match))
+        done = match.end()
+    }
+    return out.append(text, done, text.length).toString()
+}
 
 fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 

@@ -91,8 +91,9 @@ private fun prefixed(prefix: String, subject: String, same: String) =
 internal fun quote(mail: Mail, body: MailBody, language: String = Locale.getDefault().language): String {
     val all = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     val html = if (!body.html) textHtml(body.text) else body.text
-        .replace(Regex("<(script|style|head|title)\\b.*?</\\1\\s*>", all), "")
-        .replace(Regex("<!doctype[^>]*>|</?(html|body)\\b[^>]*>", all), "")
+        .let(::withoutHead)
+        .replace(Regex("<(script|style|title)\\b.*?(</\\1\\s*>|\\z)", all), "")
+        .replace(Regex("<!doctype[^<>]*>|</?(html|head|body)\\b[^<>]*>", all), "")
     val (title, from, to, date, subject) = when (language) {
         "cs" -> listOf("____________ Původní zpráva: ___________", "Od", "Komu", "Datum", "Předmět")
         "sk" -> listOf("____________ Pôvodná správa: ___________", "Od", "Komu", "Dátum", "Predmet")
@@ -106,6 +107,12 @@ internal fun quote(mail: Mail, body: MailBody, language: String = Locale.getDefa
         "> $date: ${time.get(Calendar.DAY_OF_MONTH)} $month ${time.get(Calendar.YEAR)}", "> $subject: ${mail.subject}", ">", "",
     )
     return "<br>\n" + lines.joinToString("") { escape(it) + "<br>\n" } + html
+}
+
+private fun withoutHead(html: String): String {
+    val start = Regex("<head\\b", RegexOption.IGNORE_CASE).find(html)?.range?.first ?: return html
+    val end = Regex("</head\\s*>", RegexOption.IGNORE_CASE).find(html, start)?.range?.last ?: return html
+    return html.removeRange(start, end + 1)
 }
 
 private val CZECH_MONTHS = listOf("ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince")
@@ -158,7 +165,7 @@ internal fun eml(from: Person, draft: Draft, now: Date = Date()): ByteArray {
 
 /** Rough, but only for the few who read mail without HTML. */
 private fun htmlText(html: String) = unescape(
-    html.replace(Regex("\\s+"), " ").replace(Regex("<br\\b[^>]*> ?|</(p|div|tr|li|h\\d)\\s*>|<blockquote\\b[^>]*>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]*>"), ""),
+    html.replace(Regex("\\s+"), " ").replace(Regex("<br\\b[^<>]*> ?|</(p|div|tr|li|h\\d)\\s*>|<blockquote\\b[^<>]*>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^<>]*>"), ""),
 ).trim()
 
 /** Text in plain letters and lines of at most 76 characters. */

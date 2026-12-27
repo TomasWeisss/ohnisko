@@ -486,23 +486,24 @@ internal fun mailPage(body: MailBody, pictures: Boolean): String {
 private val CONNECTS = Regex("<(link|iframe)", RegexOption.IGNORE_CASE)
 
 /** With a scale of its own, a wide mail would not be zoomed out to fit. */
-private val VIEWPORT = Regex("<meta\\b[^>]*\\bviewport\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val VIEWPORT = Regex("<meta\\b(?>[^<>]*?\\bviewport\\b)[^<>]*>", RegexOption.IGNORE_CASE)
 
-private val PHONE_STYLE = Regex("@media[^{}]*max-(device-)?width[^{}]*\\{", RegexOption.IGNORE_CASE)
+private val PHONE_STYLE = Regex("@media(?>[^{}@]*?max-(device-)?width)[^{}@]*\\{", RegexOption.IGNORE_CASE)
 private val PHONE_WIDTH = Regex("\\b(?<!min-)width\\s*:\\s*(3[01]\\d|320)px", RegexOption.IGNORE_CASE)
 
 /** Phones used to be 320 pixels wide, so in styles for phones that means the whole screen, and a bit less leaves space at the sides. */
 internal fun fullWidth(html: String): String {
     val out = StringBuilder()
     var done = 0
-    while (true) {
-        val start = PHONE_STYLE.find(html, done)?.range?.last ?: break
+    for (style in PHONE_STYLE.each(html)) {
+        if (style.start() < done) continue
+        val start = style.end() - 1
         var depth = 0
         val end = (start until html.length).firstOrNull {
             if (html[it] == '{') depth++ else if (html[it] == '}') depth--
             depth == 0
         } ?: break
-        out.append(html, done, start).append(html.substring(start, end).replace(PHONE_WIDTH) { "width:calc(100vw - ${320 - it.groupValues[1].toInt()}px)" })
+        out.append(html, done, start).append(PHONE_WIDTH.replaceEach(html.substring(start, end)) { "width:calc(100vw - ${320 - it.group(1)!!.toInt()}px)" })
         done = end
     }
     return out.append(html, done, html.length).toString()

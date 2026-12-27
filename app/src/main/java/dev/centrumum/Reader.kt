@@ -475,8 +475,15 @@ internal fun mailPage(body: MailBody, pictures: Boolean): String {
     // Android blocks http, but most pictures are also there over https.
     val rules = "default-src 'none'; img-src $from; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; upgrade-insecure-requests"
     val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\"><style>$STYLE${if (pictures) "" else BLOCKED}</style>"
-    return head + if (body.html) fullWidth(body.text.replace(VIEWPORT, "")) else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
+    // Comes last, because taking something out of the mail could put a new tag together.
+    return head + if (body.html) fullWidth(body.text.replace(VIEWPORT, "")).replace(CONNECTS, "<x-$1") else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
 }
+
+/**
+ * A link can make the phone look up or connect to a server of the sender, which neither the rules nor blockNetworkLoads prevent. A frame can
+ * hide one in its srcdoc. Both show nothing here anyway, so they become tags that mean nothing.
+ */
+private val CONNECTS = Regex("<(link|iframe)", RegexOption.IGNORE_CASE)
 
 /** With a scale of its own, a wide mail would not be zoomed out to fit. */
 private val VIEWPORT = Regex("<meta\\b[^>]*\\bviewport\\b[^>]*>", RegexOption.IGNORE_CASE)

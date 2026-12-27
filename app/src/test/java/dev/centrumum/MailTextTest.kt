@@ -29,6 +29,15 @@ class MailTextTest {
     }
 
     @Test
+    fun pageNeverConnectsToTheSender() {
+        val link = "rel=\"preconnect\" href=\"https://a.example\">"
+        for (mail in listOf("<link $link", "<LINK\n$link", "<li<meta name=viewport>nk $link", "<iframe srcdoc='&lt;link $link'></iframe>")) for (pictures in listOf(true, false)) {
+            val page = mailPage(MailBody(true, mail, emptyList(), emptyList()), pictures)
+            assertFalse(page, Regex("<(link|iframe)", RegexOption.IGNORE_CASE).containsMatchIn(page))
+        }
+    }
+
+    @Test
     fun onlyBlockedPicturesAreCapped() {
         val body = MailBody(true, "<img src=\"https://a.example/a.png\">", emptyList(), emptyList())
         assertTrue("100vw" in mailPage(body, pictures = false))

@@ -186,9 +186,12 @@ private fun isBlank(html: String) = unescape(html.replace(INVISIBLE, "")).replac
 
 private val ID = Regex("<[!-;=?-~]{1,250}>")
 
+/** One line for each header of a [head], also for those that were split. */
+internal fun headerLines(head: String) = head.replace("\r\n", "\n").replace(Regex("\n[ \t]+"), " ").split('\n')
+
 /** The ids an answer has to name, from the [head] of the mail it answers: that of the mail itself is the last. */
 internal fun references(head: String): List<String> {
-    val lines = head.replace("\r\n", "\n").replace(Regex("\n[ \t]+"), " ").split('\n')
+    val lines = headerLines(head)
     fun ids(name: String) = lines.filter { it.startsWith("$name:", ignoreCase = true) }.flatMap { line -> ID.each(line).map { it.group() } }
     val own = ids("Message-ID").firstOrNull() ?: return emptyList()
     val before = (ids("References").ifEmpty { ids("In-Reply-To") } - own).distinct()

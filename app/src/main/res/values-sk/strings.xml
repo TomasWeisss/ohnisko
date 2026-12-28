@@ -235,5 +235,5 @@
     <string name="cannot_read_file">Telefón nemohol prečítať súbor</string>
     <string name="cannot_store">Telefón nemohol bezpečne uložiť heslo</string>
     <string name="nothing_to_share">Zatiaľ nie je čo zdieľať. Najprv označte viac spamu.</string>
-    <string name="suspect_download">Toto môže byť spam. Súbory sa budú dať stiahnuť, keď správu označíte, že nie je spam.</string>
+    <string name="suspect_download">Toto môže byť spam alebo podvrh. Súbory sa budú dať stiahnuť, keď správu označíte, že nie je spam.</string>
 </resources>

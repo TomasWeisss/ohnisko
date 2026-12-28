@@ -86,16 +86,19 @@ class SpamFilter(spam: List<Mail>, other: List<Mail>, trusted: Set<String>, priv
     private val spamSubjects = this.spam.map { subjectKey(it.subject) }.filter { it.size >= MIN_SUBJECT }.toSet()
     private val readSubjects = read.map { subjectKey(it.subject) }.toSet()
 
-    fun judge(mail: Mail): Verdict {
+    fun knows(mail: Mail) = mail.from.email in trusted
+
+    /** A [doubted] mail may only pretend to come from someone the user knows, so it is judged like any other. */
+    fun judge(mail: Mail, doubted: Boolean = false): Verdict {
         // The user knows them.
-        if (mail.from.email in trusted || mail.answered) return Verdict(null)
-        return Verdict(rule(mail))
+        if (!doubted && knows(mail) || mail.answered) return Verdict(null)
+        return Verdict(rule(mail, doubted))
     }
 
     /** Why [mail] is surely spam, or null. */
-    private fun rule(mail: Mail): Reason? {
+    private fun rule(mail: Mail, doubted: Boolean): Reason? {
         val (sender, domain) = mail.from.email to mail.from.domain
-        if (sender in trusted) return null
+        if (!doubted && sender in trusted) return null
         trick(mail)?.let { return it }
         if (sender.isNotEmpty() && (spamSenders[sender] ?: 0) > (readSenders[sender] ?: 0)) return Reason(Why.SENDER)
         // A few opened mails don't clear a domain, because opening spam is easily done.

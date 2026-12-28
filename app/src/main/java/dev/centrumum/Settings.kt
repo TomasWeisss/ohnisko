@@ -96,6 +96,11 @@ class Settings(context: Context) {
         get() = prefs.getStringSet("cleared", emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet("cleared", value) }
 
+    /** The [Mail.key]s of mails that name a sender the user relies on, but may be from someone else. */
+    var doubted: Set<String>
+        get() = prefs.getStringSet("doubted", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("doubted", value) }
+
     /** The mails already checked, or null before the first check. */
     var checked: List<String>?
         get() = prefs.getString("checked", null)?.split('\n')

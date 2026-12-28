@@ -22,6 +22,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -75,6 +76,8 @@ data class MailState(
     val caught: List<Caught> = emptyList(),
     /** Whether mail looks like spam, by [Mail.id]. [caught] only has what the last check found in the inbox. */
     val verdicts: Map<String, Boolean> = emptyMap(),
+    /** The [Mail.key]s of mails that may have a forged sender. */
+    val doubted: Set<String> = emptySet(),
     val moveSpam: Boolean = false,
     val allPictures: Boolean = false,
     val logos: Boolean = false,
@@ -96,7 +99,10 @@ data class MailState(
 
     fun isSpam(mail: Mail) = isIn(mail, SPAM)
 
-    /** In the spam folder, or somewhere else but the filter thinks it's spam. */
+    /** Names a sender the user relies on, but may be from someone else. */
+    fun isDoubted(mail: Mail) = mail.key in doubted
+
+    /** In the spam folder, or somewhere else but the filter thinks it's spam or the sender may be forged. */
     fun isSuspect(mail: Mail) = isSpam(mail) || verdicts[mail.id] == true || caught.any { it.mail.isSame(mail) }
 
     /** How many suspects the user still has to decide about. None are announced when the filter moves spam by itself. */
@@ -315,7 +321,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(verdicts = it.verdicts + verdicts) }
     }
 
-    private fun showFilter() = _state.update { it.copy(caught = settings.caught, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, conversations = settings.conversations, logos = settings.logos, pictureSenders = settings.pictureSenders) }
+    private fun showFilter() = _state.update { it.copy(caught = settings.caught, doubted = settings.doubted, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, conversations = settings.conversations, logos = settings.logos, pictureSenders = settings.pictureSenders) }
 
     fun open(mail: Mail) {
         if (_state.value.isIn(mail, DRAFTS)) return editDraft(mail)
@@ -327,9 +333,12 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                 val verdict = withContext(Dispatchers.Default) { judge(listOf(mail)) }
                 _state.update { it.copy(verdicts = it.verdicts + verdict) }
                 val others = if (settings.conversations) async { soon { conversation(mail) } } else null
+                val sender = async { checkSender(mail) }
                 val loaded = api.body(mail.id)
                 // Together, or the text would jump when the others come.
                 val thread = others?.await().orEmpty()
+                // Before the text, because that brings the pictures.
+                sender.await()
                 val body = withQuote(mail, loaded, thread)
                 val verdicts = withContext(Dispatchers.Default) { judge(thread) }
                 _state.update { it.copy(body = body, thread = thread, verdicts = it.verdicts + verdicts) }
@@ -348,6 +357,12 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(bodyError = explain(e)) }
             }
         }
+    }
+
+    private suspend fun checkSender(mail: Mail) = soon {
+        checker.checkSenders(listOf(mail))
+        val verdict = withContext(Dispatchers.Default) { judge(listOf(mail)) }
+        _state.update { it.copy(verdicts = it.verdicts + verdict, doubted = settings.doubted) }
     }
 
     private suspend fun withQuote(mail: Mail, body: MailBody, thread: List<Mail>) = withContext(Dispatchers.Default) {
@@ -377,7 +392,11 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(unfolding = it.unfolding + mail.id) }
         attempt {
             try {
-                val body = withQuote(mail, api.body(mail.id), now.thread)
+                val loaded = coroutineScope {
+                    launch { checkSender(mail) }
+                    api.body(mail.id)
+                }
+                val body = withQuote(mail, loaded, now.thread)
                 _state.update { if (it.open?.id == open) it.copy(bodies = it.bodies + (mail.id to body)) else it }
                 if (!mail.seen) {
                     api.markRead(listOf(mail.id), true)
@@ -678,10 +697,12 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Takes mail back out of the spam folder, or off the list of suspects, and trusts its senders from now on. */
     fun notSpam(mails: List<Mail>, moved: Boolean) = run {
         // Spam often pretends to come from the user, so their own address is never trusted.
-        val trust = mails.map { it.from.email }.toSet() - settings.email - ""
+        // Nor is a forged sender: only this mail is fine then.
+        val trust = mails.filter { it.key !in settings.doubted }.map { it.from.email }.toSet() - settings.email - ""
         checker.exclusive({ if (moved) api.notSpam(mails.map { it.id }, _state.value.folders) }) {
             settings.trusted += trust
             settings.cleared += mails.map { it.key }
+            settings.doubted -= mails.map { it.key }.toSet()
             settings.learn(mails, spam = false)
             settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
         }

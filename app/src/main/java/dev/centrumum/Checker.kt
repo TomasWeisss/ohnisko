@@ -17,10 +17,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /** Looks for new mail, filters it, and only then tells the user about it. */
 class Checker(private val context: Context, private val api: Api, private val settings: Settings, private val previews: Previews) {
@@ -28,6 +33,8 @@ class Checker(private val context: Context, private val api: Api, private val se
     /** The filter of the last check, and the [Settings.session] it belongs to. */
     @Volatile
     private var latest: Pair<Int, SpamFilter>? = null
+    /** The mails whose sender [checkSenders] knows about: the [Settings.session] and [Mail.id] of each. */
+    private val asked = ConcurrentHashMap.newKeySet<String>()
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
     /** Moves mail and then saves what that means, without a running check mixing old and new. */
@@ -51,11 +58,13 @@ class Checker(private val context: Context, private val api: Api, private val se
         val filter = SpamFilter(settings.lessonSpam, current, lessons.known + settings.trusted, KnownSpam.shipped)
         latest = session to filter
         val cleared = settings.cleared
-        val suspects = current.filter { it.key !in cleared }.mapNotNull { mail -> filter.judge(mail).reason?.let { Caught(mail, it) } }
         val before = settings.checked
         // Older mail moves up when others are removed, and moved mail gets a new id. An hour allows for slow delivery.
         val since = settings.lastCheck - 3_600_000
         val new = page.filter { !it.seen && it.id !in before.orEmpty() && it.time > since && it.key !in cleared }
+        checkSenders(new)
+        val doubted = settings.doubted
+        val suspects = current.filter { it.key !in cleared }.mapNotNull { mail -> filter.judge(mail, mail.key in doubted).reason?.let { Caught(mail, it) } }
         val spam = suspects.map { it.mail }.filter { it in new }
         // What was there before the app is only noted, never moved or announced.
         val move = settings.moveSpam && before != null
@@ -71,7 +80,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         settings.during(session) {
             settings.updateCaught { old ->
                 suspects.filter { !move || it.mail !in spam } +
-                    olderSuspects(old, reach, cleared, settings.trusted)
+                    olderSuspects(old, reach, cleared, settings.trusted, doubted)
             }
             settings.checked = before.orEmpty() + new.map { it.id }
             settings.lastCheck = System.currentTimeMillis()
@@ -83,16 +92,45 @@ class Checker(private val context: Context, private val api: Api, private val se
         }
     }
 
-    /** The [Mail.id]s of those [mails] that look like spam, from what is known without asking Centrum. */
-    fun suspects(mails: List<Mail>): Set<String> {
+    /** The filter from what is known without asking Centrum, or if that is nothing, from these [mails]. */
+    private fun filter(mails: List<Mail>): SpamFilter {
         val session = settings.session
-        val trusted = settings.trusted
-        val filter = latest?.takeIf { it.first == session }?.second ?: settings.lessons(old = true).let { lessons ->
-            SpamFilter(settings.lessonSpam, lessons?.inbox ?: mails, lessons?.known.orEmpty() + trusted, KnownSpam.shipped).also { if (lessons != null) latest = session to it }
+        return latest?.takeIf { it.first == session }?.second ?: settings.lessons(old = true).let { lessons ->
+            SpamFilter(settings.lessonSpam, lessons?.inbox ?: mails, lessons?.known.orEmpty() + settings.trusted, KnownSpam.shipped).also { if (lessons != null) latest = session to it }
         }
-        val cleared = settings.cleared
+    }
+
+    /** The [Mail.id]s of those [mails] that look like spam or may have a forged sender, without asking Centrum. */
+    fun suspects(mails: List<Mail>): Set<String> {
+        val filter = filter(mails)
+        val (trusted, cleared, doubted) = Triple(settings.trusted, settings.cleared, settings.doubted)
         // The filter may be from before the user cleared them.
-        return mails.filter { it.key !in cleared && it.from.email !in trusted && filter.judge(it).spam }.map { it.id }.toSet()
+        return mails.filter { it.key !in cleared && (it.key in doubted || it.from.email !in trusted && filter.judge(it).spam) }.map { it.id }.toSet()
+    }
+
+    /**
+     * Finds out which of the [mails] only pretend to come from someone the user knows or allowed pictures, and keeps them as
+     * [Settings.doubted]. Asks Centrum once for each. If it doesn't know or answer, the sender stays trusted, unless the mail uses a [trick].
+     */
+    suspend fun checkSenders(mails: List<Mail>) {
+        val session = settings.session
+        val filter = filter(mails)
+        val (cleared, pictures) = settings.cleared to settings.pictureSenders
+        val open = mails.filter { it.key !in cleared && "$session ${it.id}" !in asked && (filter.knows(it) || it.from.email in pictures) }
+        for (some in open.chunked(5)) {
+            val doubted = coroutineScope { some.map { async { it.takeIf { mail -> isDoubtful(mail, session) } } }.awaitAll().filterNotNull() }
+            if (doubted.isNotEmpty()) settings.during(session) { settings.doubted += doubted.map { it.key } }
+        }
+    }
+
+    private suspend fun isDoubtful(mail: Mail, session: Int): Boolean {
+        val sender = try {
+            sender(api.head(mail.id), mail.from.email).also { asked += "$session ${mail.id}" }
+        } catch (e: IOException) {
+            Log.w("Centrumum", "Couldn't check a sender", e)
+            Sender.UNKNOWN
+        }
+        return sender == Sender.FORGED || sender == Sender.UNKNOWN && trick(mail) != null
     }
 
     /** Looks through the whole inbox once and lists the suspects. Moves nothing. Returns how many mails there were and how many are suspects. */
@@ -104,9 +142,10 @@ class Checker(private val context: Context, private val api: Api, private val se
         return lock.withLock {
             val lessons = settings.lessons() ?: fetchLessons(folders)
             val marked = settings.marked
+            val doubted = settings.doubted
             val skip = settings.cleared + marked.map { it.key }
             val filter = SpamFilter(settings.lessonSpam, inbox, lessons.known + settings.trusted, KnownSpam.shipped)
-            val suspects = inbox.filter { it.key !in skip }.mapNotNull { mail -> filter.judge(mail).reason?.let { Caught(mail, it) } }
+            val suspects = inbox.filter { it.key !in skip }.mapNotNull { mail -> filter.judge(mail, mail.key in doubted).reason?.let { Caught(mail, it) } }
             settings.during(session) { settings.updateCaught { suspects } }
             inbox.size to suspects.size
         }
@@ -150,7 +189,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         ))
         val notification = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_mail)
-            .setContentTitle(mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
+            .setContentTitle(if (mail.key in settings.doubted) "May not be from ${mail.from.label}" else mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
             .setContentText(mail.subject.ifBlank { context.getString(R.string.no_subject) })
             .setStyle(Notification.BigTextStyle().bigText(listOf(mail.subject, preview).filter { it.isNotBlank() }.joinToString("\n")))
             .setWhen(mail.time).setShowWhen(true)
@@ -191,8 +230,8 @@ internal fun inboxNow(page: List<Mail>, saved: List<Mail>): List<Mail> =
     if (page.size < Api.PAGE) page else (page + saved.filter { it.time <= page.last().time }).distinctBy { it.id }
 
 /** The [old] suspects from before [reach] that the user hasn't cleared since. */
-internal fun olderSuspects(old: List<Caught>, reach: Long, cleared: Set<String>, trusted: Set<String>) =
-    old.filter { it.mail.time < reach && it.mail.key !in cleared && it.mail.from.email !in trusted }
+internal fun olderSuspects(old: List<Caught>, reach: Long, cleared: Set<String>, trusted: Set<String>, doubted: Set<String> = emptySet()) =
+    old.filter { it.mail.time < reach && it.mail.key !in cleared && (it.mail.from.email !in trusted || it.mail.key in doubted) }
 
 /** Android runs this about every 15 minutes, which is the most it allows, and less often while the phone sleeps. */
 class CheckService : JobService() {

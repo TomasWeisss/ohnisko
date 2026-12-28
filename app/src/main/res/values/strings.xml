@@ -215,5 +215,5 @@
     <string name="cannot_read_file">The phone couldn\'t read the file</string>
     <string name="cannot_store">The phone could not store the password safely</string>
     <string name="nothing_to_share">Nothing to share yet. Mark more spam first.</string>
-    <string name="suspect_download">This may be spam. Mark it as not spam to download its files.</string>
+    <string name="suspect_download">This may be spam or forged. Mark it as not spam to download its files.</string>
 </resources>

@@ -318,6 +318,11 @@ private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewMo
                 Icon(painterResource(R.drawable.ic_expand), contentDescription = null, tint = quiet, modifier = Modifier.appears().size(20.dp).rotate(turn))
             }
         }
+        if (state.isDoubted(mail)) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val color = MaterialTheme.colorScheme.error
+            Icon(painterResource(R.drawable.ic_warning), contentDescription = "Warning", tint = color, modifier = Modifier.size(18.dp))
+            Text("This may not be from ${mail.from.label}. Centrum couldn't confirm the sender.", color = color, style = typography.bodyMedium)
+        }
         // In a conversation it is above all mails.
         if (!state.conversations) Subject(mail.subject)
         // The button's own padding makes up the rest of the edge.
@@ -478,14 +483,14 @@ private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclos
     )
 }
 
-/** What to know before opening a link in suspected spam. Its text can name any address, so this shows the real one. */
+/** What to know before opening a link in suspected spam or forged mail. Its text can name any address, so this shows the real one. */
 internal fun linkWarning(scheme: String?, host: String?, link: String): String {
     val what = when (scheme) {
         "mailto" -> "It writes to the address below. An answer tells spammers that your address works."
         "tel" -> "It calls the number below, which can be expensive."
         else -> "It leads to ${host.orEmpty().ifEmpty { "an unknown website" }}. Don't enter a password or card number there."
     }
-    return "This mail may be spam. $what\n\n${if (link.length > 300) link.take(300) + "…" else link}"
+    return "This mail may be spam or forged. $what\n\n${if (link.length > 300) link.take(300) + "…" else link}"
 }
 
 internal fun mailPage(body: MailBody, pictures: Boolean): String {

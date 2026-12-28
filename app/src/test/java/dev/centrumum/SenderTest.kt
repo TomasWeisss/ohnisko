@@ -23,9 +23,29 @@ class SenderTest {
         // Rules for another sender than the one shown.
         assertEquals(Sender.FORGED, check("; dmarc=pass (p=none dis=none) d=evil.example"))
         assertEquals(Sender.FORGED, check("; dmarc=pass (p=none dis=none) d=friend.example", "anna@notfriend.example"))
-        for (end in listOf("", "; dmarc=none", "; dmarc=permerror (p=none dis=none) d=friend.example")) assertEquals(end, Sender.UNKNOWN, check(end))
         assertEquals(Sender.UNKNOWN, sender(head(), "anna@friend.example"))
         assertEquals(Sender.UNKNOWN, sender("", ""))
+    }
+
+    /** As Centrum wrote them for domains without rules. */
+    @Test fun looksForOtherProofWithoutRules() {
+        fun check(line: String) = sender(head("Authentication-Results: antispam31.centrum.cz; $line"), "anna@friend.example")
+        val unsigned = "dkim=none (message not signed) header.i=none"
+        val helo = "spf=Pass smtp.helo=postmaster@out.example"
+        for (end in listOf("", "; dmarc=none", "; dmarc=permerror (p=none dis=none) d=friend.example")) {
+            assertEquals(Sender.PROVEN, check("$unsigned; spf=Pass smtp.mailfrom=a@mail.friend.example; $helo$end"))
+            assertEquals(Sender.PROVEN, check("spf=Pass smtp.mailfrom=a@mailer.example; $helo; dkim=pass (signature verified) header.i=@friend.example$end"))
+            assertEquals(Sender.UNCONFIRMED, check("$unsigned; spf=Pass smtp.mailfrom=a@evil.example; $helo$end"))
+            assertEquals(Sender.UNCONFIRMED, check("$unsigned; spf=None smtp.mailfrom=a@friend.example; $helo$end"))
+            assertEquals(Sender.UNCONFIRMED, check("spf=Pass smtp.mailfrom=a@evil.example; $helo; dkim=pass (signature verified) header.i=@evil.example$end"))
+            assertEquals(Sender.UNCONFIRMED, check("spf=None smtp.mailfrom=a@friend.example; $helo; dkim=hardfail (body hash) header.i=@friend.example$end"))
+        }
+        // Checks that the sender wrote into their own address.
+        val fake = "dkim=pass (signature verified) header.i=@friend.example"
+        for (address in listOf("a; $fake", "a; $fake; x", "a; $fake; $helo; x", "a; $fake; dkim=none (x) header.i=x", "\"; $fake; \"", "a; spf=Pass smtp.mailfrom=b@friend.example; x"))
+            for (line in listOf("$unsigned; spf=Pass smtp.mailfrom=$address@evil.example; $helo", "spf=Pass smtp.mailfrom=$address@evil.example; $helo; $unsigned"))
+                assertEquals(line, Sender.UNCONFIRMED, check(line))
+        assertEquals(Sender.UNCONFIRMED, check("$unsigned; spf=Pass smtp.mailfrom=a@evil.example; $helo; $fake"))
     }
 
     @Test fun believesOnlyCentrum() {
@@ -37,7 +57,7 @@ class SenderTest {
             assertEquals(server, Sender.UNKNOWN, sender(head(results(pass, server)), "anna@friend.example"))
         // The sender chooses the address in the middle.
         val inside = "Authentication-Results: antispam31.centrum.cz; spf=Pass smtp.mailfrom=\"a; dmarc=pass d=friend.example\"@evil.example"
-        assertEquals(Sender.UNKNOWN, sender(head(inside), "anna@friend.example"))
+        assertEquals(Sender.UNCONFIRMED, sender(head(inside), "anna@friend.example"))
         assertEquals(Sender.FORGED, sender(head("$inside; dmarc=fail (p=none dis=none) d=friend.example"), "anna@friend.example"))
     }
 
@@ -55,6 +75,16 @@ class SenderTest {
         val state = MailState(true, "me@b.example", doubted = setOf(mail.key), verdicts = mapOf("1" to true), allPictures = true, logos = true, pictureSenders = setOf(mail.from.email))
         assertTrue(state.isDoubted(mail) && state.isSuspect(mail))
         assertFalse(state.showsPictures(mail) || state.showsLogo(mail) || state.canRemember(mail))
+    }
+
+    @Test fun unconfirmedMailOnlyLosesAllowedPictures() {
+        val mail = Mail("1", Person("Anna", "anna@friend.example"), emptyList(), "Hi", "", 0, false, false, false)
+        val state = MailState(true, "me@b.example", verdicts = mapOf("1" to false), pictureSenders = setOf(mail.from.email))
+        assertTrue(state.showsPictures(mail) && state.canRemember(mail))
+        val unconfirmed = state.copy(unconfirmed = setOf(mail.key))
+        assertFalse(unconfirmed.showsPictures(mail) || unconfirmed.canRemember(mail) || unconfirmed.isDoubted(mail) || unconfirmed.isSuspect(mail))
+        // Then they load for strangers too.
+        assertTrue(unconfirmed.copy(allPictures = true).showsPictures(mail))
     }
 
     @Test fun olderDoubtedSuspectsStay() {

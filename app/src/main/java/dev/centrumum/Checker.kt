@@ -63,7 +63,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         val since = settings.lastCheck - 3_600_000
         val new = page.filter { !it.seen && it.id !in before.orEmpty() && it.time > since && it.key !in cleared }
         checkSenders(new)
-        val doubted = settings.doubted
+        val doubted = settings.doubted + settings.unconfirmed
         val suspects = current.filter { it.key !in cleared }.mapNotNull { mail -> filter.judge(mail, mail.key in doubted).reason?.let { Caught(mail, it) } }
         val spam = suspects.map { it.mail }.filter { it in new }
         // What was there before the app is only noted, never moved or announced.
@@ -104,13 +104,17 @@ class Checker(private val context: Context, private val api: Api, private val se
     fun suspects(mails: List<Mail>): Set<String> {
         val filter = filter(mails)
         val (trusted, cleared, doubted) = Triple(settings.trusted, settings.cleared, settings.doubted)
-        // The filter may be from before the user cleared them.
-        return mails.filter { it.key !in cleared && (it.key in doubted || it.from.email !in trusted && filter.judge(it).spam) }.map { it.id }.toSet()
+        val unconfirmed = settings.unconfirmed
+        return mails.filter {
+            val open = it.key in unconfirmed
+            // The filter may be from before the user cleared or trusted them.
+            it.key !in cleared && (it.key in doubted || (open || it.from.email !in trusted) && filter.judge(it, open).spam)
+        }.map { it.id }.toSet()
     }
 
     /**
      * Finds out which of the [mails] only pretend to come from someone the user knows or allowed pictures, and keeps them as
-     * [Settings.doubted]. Asks Centrum once for each. If it doesn't know or answer, the sender stays trusted, unless the mail uses a [trick].
+     * [Settings.doubted] or [Settings.unconfirmed]. Asks Centrum once for each. If it doesn't know or answer, the sender stays trusted, unless the mail uses a [trick].
      */
     suspend fun checkSenders(mails: List<Mail>) {
         val session = settings.session
@@ -118,19 +122,21 @@ class Checker(private val context: Context, private val api: Api, private val se
         val (cleared, pictures) = settings.cleared to settings.pictureSenders
         val open = mails.filter { it.key !in cleared && "$session ${it.id}" !in asked && (filter.knows(it) || it.from.email in pictures) }
         for (some in open.chunked(5)) {
-            val doubted = coroutineScope { some.map { async { it.takeIf { mail -> isDoubtful(mail, session) } } }.awaitAll().filterNotNull() }
-            if (doubted.isNotEmpty()) settings.during(session) { settings.doubted += doubted.map { it.key } }
+            val found = coroutineScope { some.map { async { it to look(it, session) } }.awaitAll() }
+            val (doubted, others) = found.partition { (mail, sender) -> sender == Sender.FORGED || sender != Sender.PROVEN && trick(mail) != null }
+            val unconfirmed = others.filter { it.second == Sender.UNCONFIRMED }
+            settings.during(session) {
+                if (doubted.isNotEmpty()) settings.doubted += doubted.map { it.first.key }
+                if (unconfirmed.isNotEmpty()) settings.unconfirmed += unconfirmed.map { it.first.key }
+            }
         }
     }
 
-    private suspend fun isDoubtful(mail: Mail, session: Int): Boolean {
-        val sender = try {
-            sender(api.head(mail.id), mail.from.email).also { asked += "$session ${mail.id}" }
-        } catch (e: IOException) {
-            Log.w("Centrumum", "Couldn't check a sender", e)
-            Sender.UNKNOWN
-        }
-        return sender == Sender.FORGED || sender == Sender.UNKNOWN && trick(mail) != null
+    private suspend fun look(mail: Mail, session: Int): Sender = try {
+        sender(api.head(mail.id), mail.from.email).also { asked += "$session ${mail.id}" }
+    } catch (e: IOException) {
+        Log.w("Centrumum", "Couldn't check a sender", e)
+        Sender.UNKNOWN
     }
 
     /** Looks through the whole inbox once and lists the suspects. Moves nothing. Returns how many mails there were and how many are suspects. */
@@ -142,7 +148,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         return lock.withLock {
             val lessons = settings.lessons() ?: fetchLessons(folders)
             val marked = settings.marked
-            val doubted = settings.doubted
+            val doubted = settings.doubted + settings.unconfirmed
             val skip = settings.cleared + marked.map { it.key }
             val filter = SpamFilter(settings.lessonSpam, inbox, lessons.known + settings.trusted, KnownSpam.shipped)
             val suspects = inbox.filter { it.key !in skip }.mapNotNull { mail -> filter.judge(mail, mail.key in doubted).reason?.let { Caught(mail, it) } }

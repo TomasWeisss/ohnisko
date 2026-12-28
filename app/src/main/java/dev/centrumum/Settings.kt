@@ -101,6 +101,11 @@ class Settings(context: Context) {
         get() = prefs.getStringSet("doubted", emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet("doubted", value) }
 
+    /** The [Mail.key]s of mails that name a sender the user relies on, but nothing confirms it. Often the domain is only set up badly. */
+    var unconfirmed: Set<String>
+        get() = prefs.getStringSet("unconfirmed", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("unconfirmed", value) }
+
     /** The mails already checked, or null before the first check. */
     var checked: List<String>?
         get() = prefs.getString("checked", null)?.split('\n')

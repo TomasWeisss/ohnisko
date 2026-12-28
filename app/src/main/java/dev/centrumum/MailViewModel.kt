@@ -78,6 +78,8 @@ data class MailState(
     val verdicts: Map<String, Boolean> = emptyMap(),
     /** The [Mail.key]s of mails that may have a forged sender. */
     val doubted: Set<String> = emptySet(),
+    /** The [Mail.key]s of mails whose sender nothing confirms. */
+    val unconfirmed: Set<String> = emptySet(),
     val moveSpam: Boolean = false,
     val allPictures: Boolean = false,
     val logos: Boolean = false,
@@ -111,13 +113,13 @@ data class MailState(
     /** Judged and fine. Mail that isn't judged yet gets nothing from the internet. */
     private fun isClear(mail: Mail) = mail.id in verdicts && !isSuspect(mail)
 
-    fun showsPictures(mail: Mail) = isClear(mail) && (allPictures || mail.from.email in pictureSenders)
+    fun showsPictures(mail: Mail) = isClear(mail) && (allPictures || mail.from.email in pictureSenders && mail.key !in unconfirmed)
 
     /** A logo would make spam look real. */
     fun showsLogo(mail: Mail) = logos && isClear(mail)
 
-    /** Spam often pretends to come from the user, so their own address is never remembered. */
-    fun canRemember(mail: Mail) = !isSuspect(mail) && mail.from.email !in setOf("", email)
+    /** Spam often pretends to come from the user, so their own address is never remembered. For an unconfirmed sender it would change nothing. */
+    fun canRemember(mail: Mail) = !isSuspect(mail) && mail.key !in unconfirmed && mail.from.email !in setOf("", email)
 }
 
 /** The mail being written. Compose state instead of a flow, or fast typing would jump. Only changed on the main thread. */
@@ -321,7 +323,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(verdicts = it.verdicts + verdicts) }
     }
 
-    private fun showFilter() = _state.update { it.copy(caught = settings.caught, doubted = settings.doubted, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, conversations = settings.conversations, logos = settings.logos, pictureSenders = settings.pictureSenders) }
+    private fun showFilter() = _state.update { it.copy(caught = settings.caught, doubted = settings.doubted, unconfirmed = settings.unconfirmed, moveSpam = settings.moveSpam, lastCheck = settings.lastCheck, allPictures = settings.allPictures, conversations = settings.conversations, logos = settings.logos, pictureSenders = settings.pictureSenders) }
 
     fun open(mail: Mail) {
         if (_state.value.isIn(mail, DRAFTS)) return editDraft(mail)
@@ -362,7 +364,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private suspend fun checkSender(mail: Mail) = soon {
         checker.checkSenders(listOf(mail))
         val verdict = withContext(Dispatchers.Default) { judge(listOf(mail)) }
-        _state.update { it.copy(verdicts = it.verdicts + verdict, doubted = settings.doubted) }
+        _state.update { it.copy(verdicts = it.verdicts + verdict, doubted = settings.doubted, unconfirmed = settings.unconfirmed) }
     }
 
     private suspend fun withQuote(mail: Mail, body: MailBody, thread: List<Mail>) = withContext(Dispatchers.Default) {
@@ -697,12 +699,13 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Takes mail back out of the spam folder, or off the list of suspects, and trusts its senders from now on. */
     fun notSpam(mails: List<Mail>, moved: Boolean) = run {
         // Spam often pretends to come from the user, so their own address is never trusted.
-        // Nor is a forged sender: only this mail is fine then.
-        val trust = mails.filter { it.key !in settings.doubted }.map { it.from.email }.toSet() - settings.email - ""
+        // Nor is a sender that may be forged: only this mail is fine then.
+        val trust = mails.filter { it.key !in settings.doubted + settings.unconfirmed }.map { it.from.email }.toSet() - settings.email - ""
         checker.exclusive({ if (moved) api.notSpam(mails.map { it.id }, _state.value.folders) }) {
             settings.trusted += trust
             settings.cleared += mails.map { it.key }
             settings.doubted -= mails.map { it.key }.toSet()
+            settings.unconfirmed -= mails.map { it.key }.toSet()
             settings.learn(mails, spam = false)
             settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
         }

@@ -187,24 +187,38 @@ class Api(private val settings: Settings) {
     private fun text(answer: InputStream) = answer.readBytes().decodeToString()
 
     private fun <T> request(method: String, url: String, body: Payload?, token: String?, read: (InputStream) -> T): T {
-        val http = URL(url).openConnection() as HttpURLConnection
-        try {
-            http.requestMethod = method
-            http.connectTimeout = 15_000
-            http.readTimeout = 30_000
-            http.setRequestProperty("Content-Type", body?.type ?: "application/json")
-            http.setRequestProperty("X-GMAPI-App", APP_KEY)
-            if (token != null) http.setRequestProperty("X-GMAPI-Token", token)
-            if (body != null) {
-                http.doOutput = true
-                // Also keeps Android from quietly sending again when the connection drops, which could send a mail twice.
-                http.setFixedLengthStreamingMode(body.data.size)
-                http.outputStream.use { it.write(body.data) }
+        val first = URL(url)
+        var address = first
+        var redirects = 0
+        while (true) {
+            val http = address.openConnection() as HttpURLConnection
+            try {
+                // Followed here, because Android would send the token along to any server.
+                http.instanceFollowRedirects = false
+                http.requestMethod = method
+                http.connectTimeout = 15_000
+                http.readTimeout = 30_000
+                http.setRequestProperty("Content-Type", body?.type ?: "application/json")
+                if (sameServer(first, address)) {
+                    http.setRequestProperty("X-GMAPI-App", APP_KEY)
+                    if (token != null) http.setRequestProperty("X-GMAPI-Token", token)
+                }
+                if (body != null) {
+                    http.doOutput = true
+                    // Also keeps Android from quietly sending again when the connection drops, which could send a mail twice.
+                    http.setFixedLengthStreamingMode(body.data.size)
+                    http.outputStream.use { it.write(body.data) }
+                }
+                val code = http.responseCode
+                val next = if (method == "GET" && code in REDIRECTS && redirects++ < 5) http.getHeaderField("Location") else null
+                if (next == null) {
+                    if (code !in 200..299) throw HttpError(code)
+                    return http.inputStream.use(read)
+                }
+                address = URL(address, next)
+            } finally {
+                http.disconnect()
             }
-            if (http.responseCode !in 200..299) throw HttpError(http.responseCode)
-            return http.inputStream.use(read)
-        } finally {
-            http.disconnect()
         }
     }
 
@@ -214,8 +228,14 @@ class Api(private val settings: Settings) {
         const val PAGE = 50
         private const val MAIL = "https://mailapi.centrum.cz"
         private const val MOBILE = "https://mobileapi.centrum.cz"
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
         /** The same for every copy of Centrum's app. It identifies the app, not the user. */
         private const val APP_KEY = "ABUSbJn3EIXLfJFDcJob"
     }
 }
+
+/** Whether [next] may get what was meant for [first]. */
+internal fun sameServer(first: URL, next: URL) =
+    next.protocol == first.protocol && next.host.equals(first.host, ignoreCase = true) &&
+        (next.port == -1 || next.port == next.defaultPort) && next.userInfo == null

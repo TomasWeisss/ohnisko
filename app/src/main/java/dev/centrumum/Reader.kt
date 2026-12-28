@@ -450,6 +450,8 @@ private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclos
                     javaScriptEnabled = false
                     allowFileAccess = false
                     allowContentAccess = false
+                    // The usual one names the phone's model, and picture servers would see it.
+                    userAgentString = "Mozilla/5.0"
                     useWideViewPort = true
                     loadWithOverviewMode = true
                     builtInZoomControls = true

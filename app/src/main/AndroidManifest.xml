@@ -22,6 +22,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- What notifications open. Not exported, so no other app can put a made-up mail into the app. -->
+        <activity-alias
+            android:name=".OpenMail"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
         <service
             android:name=".CheckService"
             android:exported="false"

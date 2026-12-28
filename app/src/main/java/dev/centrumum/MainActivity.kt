@@ -31,6 +31,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFrom(intent: Intent) {
+        // Any app can start this activity, but only a notification can do it through the alias.
+        if (intent.component?.className != Checker.OPEN_ALIAS) return
         val json = intent.getStringExtra(Checker.OPEN_MAIL) ?: return
         val mail = runCatching { mail(JSONObject(json)) }.getOrNull() ?: return
         if (viewModel.state.value.signedIn) viewModel.open(mail)

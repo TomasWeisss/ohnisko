@@ -187,7 +187,7 @@ class Checker(private val context: Context, private val api: Api, private val se
 
     private suspend fun notify(mail: Mail, channel: String, session: Int) {
         val preview = previews.get(mail)
-        val open = Intent(context, MainActivity::class.java).putExtra(OPEN_MAIL, mail.toJson().toString()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val open = Intent().setClassName(context, OPEN_ALIAS).putExtra(OPEN_MAIL, mail.toJson().toString()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val id = mail.id.hashCode()
         notifications.createNotificationChannels(listOf(
             NotificationChannel(MAIL_CHANNEL, context.getString(R.string.new_mail), NotificationManager.IMPORTANCE_DEFAULT),
@@ -225,6 +225,8 @@ class Checker(private val context: Context, private val api: Api, private val se
 
     companion object {
         const val OPEN_MAIL = "mail"
+        /** Only this app can start it, see the manifest. */
+        const val OPEN_ALIAS = "dev.centrumum.OpenMail"
         private const val LESSON_PAGES = 6
         private const val MAIL_CHANNEL = "mail"
         private const val SUSPECT_CHANNEL = "suspect"

@@ -195,7 +195,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         ))
         val notification = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_mail)
-            .setContentTitle(if (mail.key in settings.doubted) "May not be from ${mail.from.label}" else mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
+            .setContentTitle(if (mail.key in settings.doubted) context.getString(R.string.doubted_from, mail.from.label) else mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
             .setContentText(mail.subject.ifBlank { context.getString(R.string.no_subject) })
             .setStyle(Notification.BigTextStyle().bigText(listOf(mail.subject, preview).filter { it.isNotBlank() }.joinToString("\n")))
             .setWhen(mail.time).setShowWhen(true)

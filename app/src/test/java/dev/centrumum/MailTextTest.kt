@@ -39,10 +39,11 @@ class MailTextTest {
 
     @Test
     fun linksInSpamShowWhereTheyLead() {
-        val text = linkWarning("https", "evil.example", "https://bank.example@evil.example/" + "a".repeat(5000))
-        assertTrue("leads to evil.example." in text)
-        assertTrue(text.length < 600)
-        assertTrue("calls the number" in linkWarning("tel", null, "tel:+420900123456"))
+        assertEquals(R.string.link_website, linkWarning("https", "evil.example"))
+        assertEquals(R.string.link_unknown, linkWarning("https", null))
+        assertEquals(R.string.link_tel, linkWarning("tel", null))
+        assertEquals(R.string.link_mailto, linkWarning("mailto", null))
+        assertTrue(shortLink("https://bank.example@evil.example/" + "a".repeat(5000)).length < 400)
     }
 
     @Test

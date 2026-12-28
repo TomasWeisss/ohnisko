@@ -79,6 +79,14 @@
     <string name="show_pictures_once">Raz zobraziť obrázky</string>
     <string name="hide_pictures">Skryť obrázky</string>
     <string name="suspect_warning">Varovanie, možný spam</string>
+    <string name="warning">Varovanie</string>
+    <string name="doubted_about">Odosielateľ možno nie je %s. Centrum ho nemohlo overiť.</string>
+    <string name="open_link">Otvoriť tento odkaz?</string>
+    <string name="open_anyway">Napriek tomu otvoriť</string>
+    <string name="link_mailto">Táto správa môže byť spam alebo podvrh. Odkaz píše na adresu nižšie. Odpoveďou dáte spamerom vedieť, že vaša adresa funguje.</string>
+    <string name="link_tel">Táto správa môže byť spam alebo podvrh. Odkaz volá na číslo nižšie, čo môže byť drahé.</string>
+    <string name="link_website">Táto správa môže byť spam alebo podvrh. Odkaz vedie na %s. Nezadávajte tam heslo ani číslo karty.</string>
+    <string name="link_unknown">Táto správa môže byť spam alebo podvrh. Odkaz vedie na neznámy web. Nezadávajte tam heslo ani číslo karty.</string>
     <string name="label">Štítok</string>
     <string name="attachment">Príloha</string>
     <string name="download">Stiahnuť</string>
@@ -212,6 +220,7 @@
     <string name="spam_brand">Vydáva sa za %1$s, ale prišlo z %2$s</string>
 
     <!-- Notifications -->
+    <string name="doubted_from">Odosielateľ možno nie je %s</string>
     <string name="sign_in_again">Prihláste sa znova</string>
     <string name="sign_in_again_about">Centrum neprijalo uložené heslo. Kým sa neprihlásite, nová pošta sa nekontroluje.</string>
 

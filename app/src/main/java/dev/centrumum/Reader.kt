@@ -320,8 +320,8 @@ private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewMo
         }
         if (state.isDoubted(mail)) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val color = MaterialTheme.colorScheme.error
-            Icon(painterResource(R.drawable.ic_warning), contentDescription = "Warning", tint = color, modifier = Modifier.size(18.dp))
-            Text("This may not be from ${mail.from.label}. Centrum couldn't confirm the sender.", color = color, style = typography.bodyMedium)
+            Icon(painterResource(R.drawable.ic_warning), contentDescription = stringResource(R.string.warning), tint = color, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.doubted_about, mail.from.label), color = color, style = typography.bodyMedium)
         }
         // In a conversation it is above all mails.
         if (!state.conversations) Subject(mail.subject)
@@ -435,7 +435,7 @@ private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclos
     var asking by remember { mutableStateOf<Uri?>(null) }
     // The WebView stays while the filter can change its mind.
     val ask by rememberUpdatedState(suspect)
-    asking?.let { link -> Confirm("Open this link?", linkWarning(link.scheme, link.host, link.toString()), "Open anyway", { asking = null }) { open(link) } }
+    asking?.let { link -> Confirm(stringResource(R.string.open_link), stringResource(linkWarning(link.scheme, link.host), link.host.orEmpty()) + "\n\n" + shortLink(link.toString()), stringResource(R.string.open_anyway), { asking = null }) { open(link) } }
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -483,15 +483,16 @@ private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclos
     )
 }
 
-/** What to know before opening a link in suspected spam or forged mail. Its text can name any address, so this shows the real one. */
-internal fun linkWarning(scheme: String?, host: String?, link: String): String {
-    val what = when (scheme) {
-        "mailto" -> "It writes to the address below. An answer tells spammers that your address works."
-        "tel" -> "It calls the number below, which can be expensive."
-        else -> "It leads to ${host.orEmpty().ifEmpty { "an unknown website" }}. Don't enter a password or card number there."
-    }
-    return "This mail may be spam or forged. $what\n\n${if (link.length > 300) link.take(300) + "…" else link}"
+/** What to know before opening a link in suspected spam or forged mail. Its text can name any address, so this shows the real host. */
+internal fun linkWarning(scheme: String?, host: String?) = when {
+    scheme == "mailto" -> R.string.link_mailto
+    scheme == "tel" -> R.string.link_tel
+    host.isNullOrEmpty() -> R.string.link_unknown
+    else -> R.string.link_website
 }
+
+/** Or a long one would fill the screen. */
+internal fun shortLink(link: String) = if (link.length > 300) link.take(300) + "…" else link
 
 internal fun mailPage(body: MailBody, pictures: Boolean): String {
     val from = if (pictures) "data: https: http:" else "data: $ENCLOSED"

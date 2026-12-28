@@ -75,6 +75,14 @@
     <string name="show_pictures_once">Show pictures once</string>
     <string name="hide_pictures">Hide pictures</string>
     <string name="suspect_warning">Warning, suspected spam</string>
+    <string name="warning">Warning</string>
+    <string name="doubted_about">This may not be from %s. Centrum couldn\'t confirm the sender.</string>
+    <string name="open_link">Open this link?</string>
+    <string name="open_anyway">Open anyway</string>
+    <string name="link_mailto">This mail may be spam or forged. The link writes to the address below. An answer tells spammers that your address works.</string>
+    <string name="link_tel">This mail may be spam or forged. The link calls the number below, which can be expensive.</string>
+    <string name="link_website">This mail may be spam or forged. The link leads to %s. Don\'t enter a password or card number there.</string>
+    <string name="link_unknown">This mail may be spam or forged. The link leads to an unknown website. Don\'t enter a password or card number there.</string>
     <string name="label">Label</string>
     <string name="attachment">Attachment</string>
     <string name="download">Download</string>
@@ -192,6 +200,7 @@
     <string name="spam_brand">Claims to be %1$s, but comes from %2$s</string>
 
     <!-- Notifications -->
+    <string name="doubted_from">May not be from %s</string>
     <string name="sign_in_again">Sign in again</string>
     <string name="sign_in_again_about">Centrum didn\'t accept the saved password. New mail isn\'t checked until you sign in.</string>
 

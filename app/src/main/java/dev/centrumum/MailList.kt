@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,8 +51,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -163,8 +164,12 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
         gesturesEnabled = chosen.isEmpty(),
         drawerContent = {
             ModalDrawerSheet(drawer, Modifier.width(300.dp)) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
-                    DrawerHeader(state)
+                // Stays while the rest scrolls, so the settings are always in reach.
+                DrawerHeader(state) {
+                    onSettings()
+                    scope.launch { drawer.close() }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                     state.folders.forEachIndexed { i, folder ->
                         // Sets the trash and spam apart from the rest.
                         if (folder.isJunk && i > 0 && !state.folders[i - 1].isJunk) Spacer(Modifier.height(12.dp))
@@ -188,11 +193,6 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                             vm.openLabel(label)
                             scope.launch { drawer.close() }
                         }
-                    }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-                    DrawerItem(stringResource(R.string.settings), R.drawable.ic_settings, selected = false) {
-                        onSettings()
-                        scope.launch { drawer.close() }
                     }
                 }
             }
@@ -430,25 +430,28 @@ private fun Folder.icon(filled: Boolean) = when (system) {
 
 /** Whose mail this is, and how full the mailbox is. */
 @Composable
-private fun DrawerHeader(state: MailState) {
+private fun ColumnScope.DrawerHeader(state: MailState, onSettings: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(start = 28.dp, end = 16.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(ORANGE), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_mail), contentDescription = null, tint = Color.White)
         }
-        Column {
+        Column(Modifier.weight(1f)) {
             Text("Centrumum", style = MaterialTheme.typography.titleMedium)
             Text(state.email, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings), tint = quiet, modifier = Modifier.size(26.dp))
         }
     }
     state.storage?.takeIf { it.max > 0 }?.let {
         LinearProgressIndicator(
             progress = { (it.used.toFloat() / it.max).coerceIn(0f, 1f) }, drawStopIndicator = {},
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().clearAndSetSemantics {},
+            modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 12.dp).fillMaxWidth().clearAndSetSemantics {},
         )
         Text(
             stringResource(R.string.storage_used, fileSize(it.used), fileSize(it.max)), style = MaterialTheme.typography.labelSmall, color = quiet,
-            modifier = Modifier.padding(start = 16.dp, top = 6.dp),
+            modifier = Modifier.padding(start = 28.dp, top = 6.dp),
         )
     }
     Spacer(Modifier.height(16.dp))

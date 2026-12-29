@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
 import android.text.format.DateUtils
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateContentSize
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -61,9 +63,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -79,10 +88,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.util.Formatter
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
     val sheets = LocalSheets.current
@@ -93,10 +102,49 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
     val several = state.conversations && (state.thread.size > 1 || state.body?.quote != null)
     // A comment and the mail below it only scroll together there, and so do the mail and its files.
     val scrolls = state.body != null && (several || !state.body.forwarded?.comment.isNullOrEmpty() || state.body.attachments.isNotEmpty())
+    // Of a mail that was just open there is a photo, which comes in with the page and stays until the mail itself is there below it.
+    var photo by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(state.body) {
-        state.body?.let { sheets?.prepare(it.first, state.showsPictures(mail), whole = scrolls) }
+        photo = state.body?.let { sheets?.prepare(it.first, state.showsPictures(mail), whole = scrolls) }
         prepared = state.body
     }
+    // Before that, there is nothing to touch yet.
+    val there by rememberUpdatedState(body != null)
+    var touched by remember { mutableStateOf(false) }
+    // Everything below the header, or null while other mails of the conversation are above it.
+    var below by remember { mutableStateOf<Float?>(null) }
+    val whole = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val onHeader = { place: LayoutCoordinates -> below = whole[0]?.takeIf { it.isAttached }?.localPositionOf(place)?.y }
+    val alone = state.thread.indexOfFirst { it.id == mail.id } <= 0
+    val growth = LocalGrowth.current
+    val window = LocalActivity.current?.window
+    // What was touched may have moved or changed, and messages would be in the photo.
+    val calm by rememberUpdatedState { !touched && alone && growth?.shown() == 1f && state.message == null && state.saved == null && vm.outgoing == null && vm.discarded == null }
+    LaunchedEffect(body) {
+        if (body == null) return@LaunchedEffect
+        // Until everything has faded in.
+        delay(500)
+        photo = null
+        // More than once, because pictures can take a while.
+        for (pause in listOf(100L, 1500L, 3000L)) {
+            delay(pause)
+            val top = below
+            if (!calm() || top == null || window == null) return@LaunchedEffect
+            sheets?.photograph(window, top.roundToInt()) { calm() }
+        }
+    }
+    Box(Modifier.onPlaced { whole[0] = it }.pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } && there) touched = true } }) {
+        // The header is not in the photo.
+        Page(mail, body, body ?: state.body.takeIf { photo != null }, scrolls, state, vm, onHeader)
+        val top = below
+        // It doesn't move along when the user scrolls.
+        if (alone && !touched && top != null) photo?.let { Box(Modifier.fillMaxSize().appears().drawBehind { drawImage(it, Offset(0f, top)) }) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Page(mail: Mail, body: MailBody?, known: MailBody?, scrolls: Boolean, state: MailState, vm: MailViewModel, onHeader: (LayoutCoordinates) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -121,10 +169,11 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (body != null && scrolls) return@Column Conversation(mail, body, state, vm)
+            if (body != null && scrolls) return@Column Conversation(mail, body, state, vm, onHeader)
             val (pictures, setPictures) = pictures(mail, body, state, vm)
             if (state.conversations) Subject(title(mail.subject, several = false))
-            Header(mail, body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null)
+            Header(mail, known, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null)
+            Spacer(Modifier.onPlaced(onHeader))
             Box(Modifier.fillMaxSize()) {
                 if (body != null) Column {
                     // Spam would love to be in the calendar.
@@ -163,7 +212,7 @@ private fun pictures(mail: Mail, body: MailBody?, state: MailState, vm: MailView
 
 /** The mails of a conversation below each other. The buttons at the top are for [mail], which was opened, those at the bottom for the newest. */
 @Composable
-private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailViewModel, onHeader: (LayoutCoordinates) -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     var all by rememberSaveable(mail.id) { mutableStateOf(false) }
     val thread = state.thread.ifEmpty { listOf(mail) }
     val before = thread.indexOfFirst { it.id == mail.id }
@@ -180,7 +229,7 @@ private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailV
         key(one.id) {
             val text = if (one.id == mail.id) body else state.bodies[one.id]
             Column(if (thread.indexOf(one) > before) Modifier.waits(shown) else Modifier) {
-                if (text == null) Folded(one, state, vm) else Unfolded(one, text, opened = one.id == mail.id, state, vm) { if (one.id == mail.id) shown = true }
+                if (text == null) Folded(one, state, vm) else Unfolded(one, text, opened = one.id == mail.id, state, vm, onHeader) { if (one.id == mail.id) shown = true }
             }
         }
     }
@@ -206,13 +255,14 @@ private fun Folded(mail: Mail, state: MailState, vm: MailViewModel) {
 }
 
 @Composable
-private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailState, vm: MailViewModel, onShown: () -> Unit) {
+private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailState, vm: MailViewModel, onHeader: (LayoutCoordinates) -> Unit, onShown: () -> Unit) {
     val showQuote = stringResource(R.string.show_quote)
     var quote by rememberSaveable { mutableStateOf(false) }
     val (pictures, setPictures) = pictures(mail, body, state, vm)
     val files = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     Header(mail, body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null, onFold = if (opened) null else ({ vm.unfold(mail) }), onFiles = { scope.launch { files.bringIntoView() } })
+    if (opened) Spacer(Modifier.onPlaced(onHeader))
     if (opened) state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
     if (pictures == false) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
     val forwarded = body.forwarded
@@ -495,7 +545,7 @@ private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, modifi
                 }
             },
             update = { it.show(page, pictures) },
-            onRelease = { it.destroy() },
+            onRelease = sheets::keep,
         )
     }
 }

@@ -5,6 +5,7 @@ import android.icu.util.TimeZone
 import android.net.Uri
 import android.text.Html
 import android.util.Log
+import android.util.LruCache
 import android.view.accessibility.AccessibilityManager
 import android.webkit.CookieManager
 import android.webkit.WebView
@@ -182,6 +183,12 @@ class Writing(val id: String, val original: String?) {
     var saved = draft
 }
 
+/** What was loaded for a mail that was opened. The [body] is as Centrum sent it. */
+private class Read(val body: MailBody, @Volatile var thread: List<Mail>) {
+    var newest: MailBody? = null
+    var event: Event? = null
+}
+
 /** A sent mail that waits a moment, so that it can still be taken back. */
 class Outgoing(val writing: Writing) {
     /** Ends the wait. */
@@ -200,6 +207,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     val state = _state.asStateFlow()
     private var listing: Job? = null
     private var reading: Job? = null
+    /** The last mails that were opened, by [Mail.id]. Only in memory, and at most 8 million letters. */
+    private val opened = object : LruCache<String, Read>(8_000_000) {
+        override fun sizeOf(key: String, value: Read) = value.body.text.length + 1
+    }
     private var older: Job? = null
     private var extras: Job? = null
     /** When [start] loaded everything. */
@@ -299,6 +310,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         reading?.cancel()
         older?.cancel()
         extras?.cancel()
+        opened.evictAll()
         settings.forget()
         // After the settings, because from then on no check can add one.
         checker.dismissAll()
@@ -424,24 +436,42 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             try {
                 val verdict = withContext(Dispatchers.Default) { judge(listOf(mail)) }
                 _state.update { it.copy(verdicts = it.verdicts + verdict) }
-                val others = if (settings.conversations) async { soon { conversation(mail) } } else null
+                val known = opened[mail.id]
+                val others = if (settings.conversations && known == null) async { soon { conversation(mail) } } else null
                 val sender = async { checkSender(mail) }
-                val loaded = api.body(mail.id)
+                val loaded = known?.body ?: api.body(mail.id)
                 // Together, or the text would jump when the others come.
-                val thread = others?.await().orEmpty()
+                val thread = known?.thread ?: others?.await().orEmpty()
+                val read = known ?: Read(loaded, thread).also { opened.put(mail.id, it) }
                 // Before the text, because that brings the pictures.
                 sender.await()
                 val body = withQuote(mail, loaded, thread)
                 val verdicts = withContext(Dispatchers.Default) { judge(thread) }
-                _state.update { it.copy(body = body, thread = thread, verdicts = it.verdicts + verdicts) }
+                _state.update { it.copy(body = body, thread = thread, newest = read.newest, event = read.event, verdicts = it.verdicts + verdicts) }
                 if (!mail.seen) {
                     api.markRead(listOf(mail.id), true)
                     change(mail.copy(seen = true))
                 }
+                // There may be new answers since.
+                val now = if (known != null && settings.conversations) soon { conversation(mail) } ?: thread else thread
+                if (now != thread) {
+                    val more = withContext(Dispatchers.Default) { judge(now) }
+                    read.thread = now
+                    if (now.lastOrNull()?.id != thread.lastOrNull()?.id) read.newest = null
+                    _state.update { it.copy(thread = now, newest = read.newest, verdicts = it.verdicts + more) }
+                }
                 // Without it, answering loads it.
-                thread.lastOrNull()?.takeIf { it.id != mail.id }?.let { last -> quietly { api.body(last.id).let { text -> _state.update { it.copy(newest = text) } } } }
+                if (read.newest == null) now.lastOrNull()?.takeIf { it.id != mail.id }?.let { last ->
+                    quietly {
+                        read.newest = api.body(last.id)
+                        _state.update { it.copy(newest = read.newest) }
+                    }
+                }
                 // Without it the file is still among the attachments.
-                quietly { event(mail, body)?.let { event -> _state.update { it.copy(event = event) } } }
+                if (read.event == null) quietly {
+                    read.event = event(mail, body)
+                    _state.update { it.copy(event = read.event) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -839,6 +869,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun setConversations(on: Boolean) {
         settings.conversations = on
+        // They have no conversation, or one that may no longer show.
+        opened.evictAll()
         showFilter()
     }
 
@@ -947,12 +979,18 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun messageShown() = _state.update { it.copy(message = null) }
 
-    private fun change(mail: Mail) = _state.update { s ->
-        s.edited { list -> list.map { if (it.id == mail.id) mail else it } }.copy(thread = s.thread.map { if (it.id == mail.id) mail else it }, open = if (s.open?.id == mail.id) mail else s.open)
+    private fun change(mail: Mail) {
+        opened.snapshot().values.forEach { read -> read.thread = read.thread.map { if (it.id == mail.id) mail else it } }
+        _state.update { s -> changed(s, mail) }
     }
+
+    private fun changed(s: MailState, mail: Mail) =
+        s.edited { list -> list.map { if (it.id == mail.id) mail else it } }.copy(thread = s.thread.map { if (it.id == mail.id) mail else it }, open = if (s.open?.id == mail.id) mail else s.open)
 
     private fun gone(mails: List<Mail>, message: String) {
         val ids = mails.map { it.id }.toSet()
+        ids.forEach(opened::remove)
+        opened.snapshot().values.forEach { read -> read.thread = read.thread.filter { it.id !in ids } }
         mails.forEach(checker::dismiss)
         if (_state.value.open?.id in ids) close()
         _state.update { s -> s.edited { list -> list.filter { it.id !in ids } }.copy(message = message) }

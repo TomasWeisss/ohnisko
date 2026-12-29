@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 
@@ -67,6 +68,8 @@ fun MailUi(vm: MailViewModel) {
     val context = LocalContext.current
     val sheets = remember(context) { Sheets(context, vm::picture) }
     DisposableEffect(sheets) { onDispose { sheets.close() } }
+    LifecycleStartEffect(sheets) { onStopOrDispose { sheets.forget() } }
+    LaunchedEffect(state.signedIn) { if (!state.signedIn) sheets.forget() }
     val resources = LocalResources.current
     LaunchedEffect(state.saved) {
         state.saved?.let {

@@ -71,6 +71,11 @@ class Settings(context: Context) {
         draftsFolder.deleteRecursively()
     }
 
+    /** Whether the [Setup] of a new account isn't finished yet. */
+    var settingUp: Boolean
+        get() = prefs.getBoolean("setting_up", false)
+        set(value) = prefs.edit { putBoolean("setting_up", value) }
+
     /** Off at first: the filter then only notes what it would do. */
     var moveSpam: Boolean
         get() = prefs.getBoolean("move_spam", false)

@@ -88,26 +88,12 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
         }
         item {
             Heading(stringResource(R.string.reading))
-            SwitchRow(
-                ListItemDefaults.segmentedShapes(0, 1), R.drawable.ic_mail_outline, stringResource(R.string.conversations),
-                stringResource(R.string.conversations_about),
-                state.conversations, vm::setConversations,
-            )
+            ConversationsRow(ListItemDefaults.segmentedShapes(0, 1), state, vm)
         }
         item {
             Heading(stringResource(R.string.pictures))
-            SwitchRow(
-                ListItemDefaults.segmentedShapes(0, 2), R.drawable.ic_image, stringResource(R.string.all_pictures),
-                stringResource(if (state.allPictures) R.string.all_pictures_on else R.string.all_pictures_off),
-                state.allPictures, vm::setAllPictures,
-            )
-            Gap {
-                SwitchRow(
-                    ListItemDefaults.segmentedShapes(1, 2), R.drawable.ic_web, stringResource(R.string.logos),
-                    stringResource(R.string.logos_about),
-                    state.logos, vm::setLogos,
-                )
-            }
+            PicturesRow(ListItemDefaults.segmentedShapes(0, 2), state, vm)
+            Gap { LogosRow(ListItemDefaults.segmentedShapes(1, 2), state, vm) }
         }
         item {
             Heading(stringResource(R.string.account))
@@ -123,13 +109,36 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
     }
 }
 
+// Also in the setup.
+@Composable
+fun ConversationsRow(shapes: ListItemShapes, state: MailState, vm: MailViewModel) = SwitchRow(
+    shapes, R.drawable.ic_mail_outline, stringResource(R.string.conversations), stringResource(R.string.conversations_about),
+    state.conversations, vm::setConversations,
+)
+
+@Composable
+fun PicturesRow(shapes: ListItemShapes, state: MailState, vm: MailViewModel) = SwitchRow(
+    shapes, R.drawable.ic_image, stringResource(R.string.all_pictures), stringResource(if (state.allPictures) R.string.all_pictures_on else R.string.all_pictures_off),
+    state.allPictures, vm::setAllPictures,
+)
+
+@Composable
+fun LogosRow(shapes: ListItemShapes, state: MailState, vm: MailViewModel) = SwitchRow(
+    shapes, R.drawable.ic_web, stringResource(R.string.logos), stringResource(R.string.logos_about),
+    state.logos, vm::setLogos,
+)
+
+/** [older] is how far the check of older mail is while it runs, see [MailState.older]. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Suspects(suspects: List<Caught>, vm: MailViewModel, onOpen: (Mail, Origin) -> Unit, onClose: () -> Unit) {
+fun Suspects(suspects: List<Caught>, older: Int?, vm: MailViewModel, onOpen: (Mail, Origin) -> Unit, onClose: () -> Unit) {
     var marking by remember { mutableStateOf(false) }
     Page(stringResource(R.string.suspected_spam), onClose) {
         item(key = "about") {
-            Text(stringResource(if (suspects.isEmpty()) R.string.suspects_none else R.string.suspects_about), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+            val color = MaterialTheme.colorScheme.onSurfaceVariant
+            val style = MaterialTheme.typography.bodyMedium
+            if (older != null) Text(pluralStringResource(R.plurals.checking_older, older, older), color = color, style = style, modifier = Modifier.padding(top = 8.dp))
+            if (older == null || suspects.isNotEmpty()) Text(stringResource(if (suspects.isEmpty()) R.string.suspects_none else R.string.suspects_about), color = color, style = style, modifier = Modifier.padding(top = 8.dp))
             if (suspects.size > 1) FilledTonalButton(onClick = { marking = true }, modifier = Modifier.padding(top = 12.dp)) { Text(pluralStringResource(R.plurals.move_all_to_spam, suspects.size, suspects.size)) }
             Spacer(Modifier.height(16.dp))
         }
@@ -183,7 +192,7 @@ fun Gap(modifier: Modifier = Modifier, row: @Composable () -> Unit) = Column(mod
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SettingRow(shapes: ListItemShapes, icon: Int, title: String, about: String, modifier: Modifier = Modifier, end: @Composable () -> Unit) = SegmentedListItem(
+fun SettingRow(shapes: ListItemShapes, icon: Int, title: String, about: String, modifier: Modifier = Modifier, end: @Composable () -> Unit) = SegmentedListItem(
     shapes = shapes,
     modifier = modifier,
     colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),

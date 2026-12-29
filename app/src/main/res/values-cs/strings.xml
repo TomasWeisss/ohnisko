@@ -23,6 +23,24 @@
     <string name="date">Datum</string>
     <string name="subject">Předmět</string>
 
+    <!-- Welcome and setup -->
+    <string name="welcome">Vítejte v Centrumum</string>
+    <string name="welcome_about">Neoficiální e-mailová aplikace pro Centrum.cz vytvořená komunitou, s vlastním filtrem spamu a dalšími funkcemi, které práci s poštou zpříjemní.\n\nVšechno zůstává ve vašem telefonu, pokud aplikace neuvádí jinak.</string>
+    <string name="get_started">Začít</string>
+    <string name="next">Další</string>
+    <string name="not_now">Teď ne</string>
+    <string name="setup_spam">Vlastní filtr spamu</string>
+    <string name="setup_spam_about">Centrum svůj problém se spamem zatím nevyřešilo, a tak má tato aplikace vlastní filtr. Umí doručenou poštu čistit automaticky, a protože používá přímo složku se spamem na Centru, projeví se to na všech vašich zařízeních.</string>
+    <string name="setup_check_about">Doporučujeme teď zkontrolovat celou doručenou poštu. Poběží to na pozadí, zatímco dokončíte nastavení, a nic se nepřesune. Potom uvidíte, jestli filtr neoznačil něco omylem nebo nějaký spam nepřehlédl.</string>
+    <string name="setup_check">Zkontrolovat celou poštu</string>
+    <string name="setup_features">Vyberte si, co chcete</string>
+    <string name="setup_features_about">Všechno je volitelné a kdykoli to můžete změnit v nastavení.</string>
+    <string name="setup_done">Hotovo</string>
+    <string name="setup_done_about">Teď si projděte možný spam. Označte, co spam není, a pokud filtr nějaký v doručené poště přehlédl, přesuňte ho do spamu. Učí se z obojího.</string>
+    <string name="setup_move_about">Až budete s výběrem spokojeni, zapněte v nastavení „%s“. Do té doby filtr sám nic nepřesouvá.</string>
+    <string name="setup_review">Zkontrolovat možný spam</string>
+    <string name="go_to_inbox">Přejít do doručené pošty</string>
+
     <!-- Sign-in -->
     <string name="sign_in">Přihlásit se</string>
     <string name="signing_in">Přihlašování…</string>

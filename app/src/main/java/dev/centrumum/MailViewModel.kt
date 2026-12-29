@@ -51,6 +51,8 @@ class Listed(val mails: List<Mail>, val more: Boolean)
 data class MailState(
     val signedIn: Boolean,
     val email: String,
+    /** Whether the [Setup] shows instead of the mail. */
+    val settingUp: Boolean = false,
     val folders: List<Folder> = emptyList(),
     /** Null while [label] is shown. */
     val folder: Folder? = null,
@@ -212,7 +214,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     val logos = (app as App).logos
     val previews = (app as App).previews
     val files = (app as App).files
-    private val _state = MutableStateFlow(MailState(settings.signedIn, settings.email))
+    private val _state = MutableStateFlow(MailState(settings.signedIn, settings.email, settings.settingUp))
     val state = _state.asStateFlow()
     private var listing: Job? = null
     private var reading: Job? = null
@@ -298,14 +300,21 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(loading = true) }
         val address = email.trim().lowercase()
         api.signIn(address, password)
-        if (address != settings.email) {
+        val new = address != settings.email
+        if (new) {
             val token = settings.token
             withContext(Dispatchers.Main) { forget() }
             settings.token = token
         }
         settings.saveAccount(address, password)
-        _state.value = MailState(signedIn = true, email = address)
+        if (new) settings.settingUp = true
+        _state.value = MailState(signedIn = true, email = address, settingUp = settings.settingUp)
         start()
+    }
+
+    fun finishSetup() {
+        settings.settingUp = false
+        _state.update { it.copy(settingUp = false) }
     }
 
     fun signOut() {

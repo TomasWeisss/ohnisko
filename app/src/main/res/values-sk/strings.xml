@@ -23,6 +23,24 @@
     <string name="date">Dátum</string>
     <string name="subject">Predmet</string>
 
+    <!-- Welcome and setup -->
+    <string name="welcome">Vitajte v Centrumum</string>
+    <string name="welcome_about">Neoficiálna e-mailová aplikácia pre Centrum.cz vytvorená komunitou, s vlastným filtrom spamu a ďalšími funkciami, ktoré prácu s poštou spríjemnia.\n\nVšetko zostáva vo vašom telefóne, ak aplikácia neuvádza inak.</string>
+    <string name="get_started">Začať</string>
+    <string name="next">Ďalej</string>
+    <string name="not_now">Teraz nie</string>
+    <string name="setup_spam">Vlastný filter spamu</string>
+    <string name="setup_spam_about">Centrum svoj problém so spamom zatiaľ nevyriešilo, a tak má táto aplikácia vlastný filter. Dokáže doručenú poštu čistiť automaticky, a pretože používa priamo priečinok so spamom na Centre, prejaví sa to na všetkých vašich zariadeniach.</string>
+    <string name="setup_check_about">Odporúčame teraz skontrolovať celú doručenú poštu. Pobeží to na pozadí, kým dokončíte nastavenie, a nič sa nepresunie. Potom uvidíte, či filter neoznačil niečo omylom alebo nejaký spam neprehliadol.</string>
+    <string name="setup_check">Skontrolovať celú poštu</string>
+    <string name="setup_features">Vyberte si, čo chcete</string>
+    <string name="setup_features_about">Všetko je voliteľné a kedykoľvek to môžete zmeniť v nastaveniach.</string>
+    <string name="setup_done">Hotovo</string>
+    <string name="setup_done_about">Teraz si prejdite možný spam. Označte, čo spam nie je, a ak filter nejaký v doručenej pošte prehliadol, presuňte ho do spamu. Učí sa z oboch.</string>
+    <string name="setup_move_about">Keď budete s výberom spokojní, zapnite v nastaveniach „%s“. Dovtedy filter sám nič nepresúva.</string>
+    <string name="setup_review">Skontrolovať možný spam</string>
+    <string name="go_to_inbox">Prejsť do doručenej pošty</string>
+
     <!-- Sign-in -->
     <string name="sign_in">Prihlásiť sa</string>
     <string name="signing_in">Prihlasovanie…</string>

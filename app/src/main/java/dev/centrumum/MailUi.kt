@@ -1,6 +1,7 @@
 package dev.centrumum
 
 import android.content.ActivityNotFoundException
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +70,13 @@ fun MailUi(vm: MailViewModel) {
     val sheets = remember(context) { Sheets(context, vm::picture) }
     DisposableEffect(sheets) { onDispose { sheets.close() } }
     LifecycleStartEffect(sheets) { onStopOrDispose { sheets.forget() } }
-    LaunchedEffect(state.signedIn) { if (!state.signedIn) sheets.forget() }
+    // Whether the setup ended with going on to the suspects.
+    var review by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.signedIn) {
+        if (state.signedIn) return@LaunchedEffect
+        sheets.forget()
+        review = false
+    }
     val resources = LocalResources.current
     LaunchedEffect(state.saved) {
         state.saved?.let {
@@ -111,15 +118,27 @@ fun MailUi(vm: MailViewModel) {
         if (tapped == SnackbarResult.ActionPerformed) vm.undoDiscard() else vm.discardShown()
     }
     Surface(Modifier.fillMaxSize()) {
-        Crossfade(state.signedIn) { signedIn ->
+        Crossfade(state.stage) { stage ->
             // The one that fades out stays as it was.
-            val shown = lastOf(state.takeIf { it.signedIn == signedIn }) ?: return@Crossfade
-            if (signedIn) CompositionLocalProvider(LocalSheets provides sheets, LocalToday provides LocalDate.now()) { Pages(shown, vm) } else SignIn(shown, vm::signIn)
+            val shown = lastOf(state.takeIf { it.stage == stage }) ?: return@Crossfade
+            when (stage) {
+                Stage.SIGNED_OUT -> SignedOut(shown, vm::signIn)
+                Stage.SETUP -> Setup(shown, vm) {
+                    review = it
+                    vm.finishSetup()
+                }
+                Stage.MAIL -> CompositionLocalProvider(LocalSheets provides sheets, LocalToday provides LocalDate.now()) { Pages(shown, vm, review) }
+            }
         }
         state.doubt?.let { DoubtDialog(it, vm) }
-        Box(Modifier.fillMaxSize().imePadding().padding(bottom = 104.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) { Message(it) } }
+        // Above the write button, or both buttons of the setup.
+        Box(Modifier.fillMaxSize().imePadding().padding(bottom = if (state.stage == Stage.SETUP) 164.dp else 104.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) { Message(it) } }
     }
 }
+
+private enum class Stage { SIGNED_OUT, SETUP, MAIL }
+
+private val MailState.stage get() = if (!signedIn) Stage.SIGNED_OUT else if (settingUp) Stage.SETUP else Stage.MAIL
 
 /** Material's own snackbar is a wide, almost square bar in the colours of the opposite theme. This one is a pill only as wide as its text. */
 @Composable
@@ -135,13 +154,13 @@ private fun Message(data: SnackbarData) = Surface(
     }
 }
 
-/** All pages, each above the ones before it. */
+/** All pages, each above the ones before it. To [review] starts with the suspects. */
 @Composable
-private fun Pages(state: MailState, vm: MailViewModel) {
+private fun Pages(state: MailState, vm: MailViewModel, review: Boolean) {
     // Forgotten when signed out, so signing in again starts with the list.
     var settings by rememberSaveable { mutableStateOf(false) }
     var labels by rememberSaveable { mutableStateOf(false) }
-    var suspects by rememberSaveable { mutableStateOf(false) }
+    var suspects by rememberSaveable { mutableStateOf(review) }
     // What the write button opened. Other mail to write rises from below.
     var written by remember { mutableStateOf<Pair<Writing?, Origin>?>(null) }
     // The mail that was opened, and its row. A notification has none.
@@ -158,10 +177,18 @@ private fun Pages(state: MailState, vm: MailViewModel) {
     })
     Layer(state.takeIf { settings }, { settings = false }) { SettingsScreen(it, vm, onSuspects = { suspects = true }, onClose = { settings = false }) }
     Layer(state.takeIf { labels }, { labels = false }) { LabelsScreen(it.labels, vm, onClose = { labels = false }) }
-    Layer(state.takeIf { suspects }, { suspects = false }) { Suspects(it.caught, vm, onOpen, onClose = { suspects = false }) }
+    Layer(state.takeIf { suspects }, { suspects = false }) { Suspects(it.caught, it.older, vm, onOpen, onClose = { suspects = false }) }
     Layer(state.takeIf { it.open != null }, vm::close, from = { now -> read?.takeIf { it.first == now.open?.id }?.second }) { CompositionLocalProvider(LocalTappedFile provides card) { Reader(it.open!!, it, vm) } }
     Layer(state.viewing, vm::closeFile, from = { now -> card.origin.takeIf { card.key == now.key } }) { FileViewer(it, onSave = { vm.download(it) }, onClose = vm::closeFile) }
     Layer(vm.writing, vm::closeWriting, rises = true, from = { now -> written?.takeIf { it.first === now }?.second }) { Composer(it, state, vm) }
+}
+
+/** Someone who only has to sign in again already knows the app. */
+@Composable
+private fun SignedOut(state: MailState, onSignIn: (String, String) -> Unit) {
+    var welcomed by rememberSaveable { mutableStateOf(state.email.isNotEmpty()) }
+    BackHandler(welcomed && state.email.isEmpty()) { welcomed = false }
+    Crossfade(welcomed) { if (it) SignIn(state, onSignIn) else Welcome { welcomed = true } }
 }
 
 @Composable

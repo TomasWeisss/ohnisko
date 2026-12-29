@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -80,6 +79,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -144,17 +144,19 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
         if (state.search.isNotEmpty()) vm.search("")
     }
     BackHandler(searching || state.search.isNotEmpty(), endSearch)
-    var selected by rememberSaveable(state.folder?.id, state.label?.id, state.search) { mutableStateOf(emptyList<String>()) }
+    var selected by rememberSaveable(state.view) { mutableStateOf(emptyList<String>()) }
     // Mail that is gone after a refresh is no longer selected.
     val chosen = state.mails.filter { it.id in selected }
     val toggle = { mail: Mail -> selected = if (mail.id in selected) selected - mail.id else selected + mail.id }
     BackHandler(chosen.isNotEmpty()) { selected = emptyList() }
     var emptying by rememberSaveable { mutableStateOf(false) }
-    val list = rememberLazyListState()
-    val bar = remember { SlidingBar(list) }
+    // A new one for each view, so it starts at the top and its rows don't mix with those of the last one.
+    val list = rememberSaveable(state.view, saver = LazyListState.Saver) { LazyListState() }
+    val shownList by rememberUpdatedState(list)
+    val bar = remember { SlidingBar { shownList } }
     val pinned = searching || chosen.isNotEmpty()
     LaunchedEffect(pinned) {
-        if (pinned) bar.settle(show = true) else snapshotFlow { list.isScrollInProgress }.collectLatest { if (!it) bar.settle() }
+        if (pinned) bar.settle(show = true) else snapshotFlow { shownList.isScrollInProgress }.collectLatest { if (!it) bar.settle() }
     }
 
     if (emptying) Confirm(stringResource(R.string.empty_trash_title), stringResource(R.string.empty_trash_about), stringResource(R.string.delete_for_good), { emptying = false }) { vm.emptyTrash() }
@@ -180,6 +182,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                         ) {
                             typed = ""
                             vm.openFolder(folder)
+                            if (selected) scope.launch { list.scrollToItem(0) }
                             scope.launch { drawer.close() }
                         }
                     }
@@ -188,9 +191,11 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                         modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
                     )
                     state.labels.forEach { label ->
-                        DrawerItem(label.name, R.drawable.ic_label, label.id == state.label?.id, tint = label.tint) {
+                        val selected = label.id == state.label?.id
+                        DrawerItem(label.name, R.drawable.ic_label, selected, tint = label.tint) {
                             typed = ""
                             vm.openLabel(label)
+                            if (selected) scope.launch { list.scrollToItem(0) }
                             scope.launch { drawer.close() }
                         }
                     }
@@ -240,9 +245,10 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
         }) { padding ->
             val top = padding.calculateTopPadding()
             val pull = rememberPullToRefreshState()
+            val spinning = state.loading && !state.updating
             PullToRefreshBox(
-                isRefreshing = state.loading, onRefresh = { vm.refresh(fresh = true); vm.check() }, state = pull, modifier = Modifier.fillMaxSize(),
-                indicator = { PullToRefreshDefaults.Indicator(pull, isRefreshing = state.loading, modifier = Modifier.align(Alignment.TopCenter).padding(top = top)) },
+                isRefreshing = spinning, onRefresh = { vm.refresh(fresh = true); vm.check() }, state = pull, modifier = Modifier.fillMaxSize(),
+                indicator = { PullToRefreshDefaults.Indicator(pull, isRefreshing = spinning, modifier = Modifier.align(Alignment.TopCenter).padding(top = top)) },
             ) {
                 LazyColumn(
                     Modifier.fillMaxSize().then(if (pinned) Modifier else Modifier.nestedScroll(bar)), list,
@@ -317,14 +323,14 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
     }
 }
 
-/** Moves the top bar out when the [list] scrolls down, and back in when it scrolls up. */
-private class SlidingBar(private val list: LazyListState) : NestedScrollConnection {
+/** Moves the top bar out when the list scrolls down, and back in when it scrolls up. */
+private class SlidingBar(private val list: () -> LazyListState) : NestedScrollConnection {
     /** How far the bar can go, in pixels. */
     var reach by mutableFloatStateOf(0f)
     private var moved by mutableFloatStateOf(0f)
 
     /** Never further than the list at its start, or there would be a gap, for example in another folder. */
-    val away get() = (if (list.firstVisibleItemIndex == 0) minOf(moved, list.firstVisibleItemScrollOffset.toFloat()) else moved).coerceIn(0f, reach)
+    val away get() = list().let { if (it.firstVisibleItemIndex == 0) minOf(moved, it.firstVisibleItemScrollOffset.toFloat()) else moved }.coerceIn(0f, reach)
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         moved = (away - consumed.y).coerceIn(0f, reach)

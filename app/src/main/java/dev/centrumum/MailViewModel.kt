@@ -23,16 +23,26 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.Serializable
 import java.util.UUID
+
+/** What the list shows: a folder or a label, and what was searched in it. */
+data class View(val folder: String?, val label: String?, val search: String) : Serializable
+
+/** The newest mails of a [View], and whether there are more. */
+class Listed(val mails: List<Mail>, val more: Boolean)
 
 data class MailState(
     val signedIn: Boolean,
@@ -46,6 +56,10 @@ data class MailState(
     val mails: List<Mail> = emptyList(),
     val more: Boolean = false,
     val loading: Boolean = false,
+    /** Whether [mails] can already be read while [loading], so no spinner has to cover them. */
+    val updating: Boolean = false,
+    /** What the folders and labels had when they were last shown. They start with it while they load. */
+    val kept: Map<View, Listed> = emptyMap(),
     /** How often [mails] was refreshed. */
     val refreshes: Int = 0,
     val search: String = "",
@@ -88,6 +102,19 @@ data class MailState(
     /** How many mails the check of older mail has loaded, or null when it isn't running. */
     val older: Int? = null,
 ) {
+    val view get() = View(folder?.id, label?.id, search)
+
+    /** Shows something else, right away if it was shown before. */
+    fun showing(folder: Folder?, label: Label?, search: String = ""): MailState {
+        // Only the first page, which the next refresh replaces. Older mail could be outdated and would stay.
+        val kept = if (this.search.isEmpty()) kept + (view to Listed(mails.take(Api.PAGE), more || mails.size > Api.PAGE)) else kept
+        val known = kept[View(folder?.id, label?.id, search)]
+        return copy(folder = folder, label = label, search = search, kept = kept, mails = known?.mails.orEmpty(), more = known?.more == true)
+    }
+
+    /** Applies [edit] to all lists, also those that aren't shown. */
+    fun edited(edit: (List<Mail>) -> List<Mail>) = copy(mails = edit(mails), kept = kept.mapValues { (_, it) -> Listed(edit(it.mails), it.more) })
+
     /** A label shows mail from all folders. */
     fun folderOf(mail: Mail) = if (label == null) folder else folders.firstOrNull { it.id == mail.folder }
 
@@ -224,17 +251,17 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun openFolder(folder: Folder) {
-        _state.update { it.copy(folder = folder, label = null, mails = emptyList(), more = false, search = "") }
+        _state.update { it.showing(folder, null) }
         refresh()
     }
 
     fun openLabel(label: Label) {
-        _state.update { it.copy(folder = null, label = label, mails = emptyList(), more = false, search = "") }
+        _state.update { it.showing(null, label) }
         refresh()
     }
 
     fun search(text: String) {
-        _state.update { it.copy(search = text, mails = emptyList(), more = false) }
+        _state.update { it.showing(it.folder, it.label, text) }
         refresh()
     }
 
@@ -242,17 +269,19 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     fun refresh(fresh: Boolean = false) {
         loadExtras()
         listing?.cancel()
+        // Right away, or an empty list would say for a moment that there is nothing.
+        _state.update { it.copy(loading = true, updating = !fresh && it.mails.isNotEmpty()) }
         listing = run {
-            _state.update { it.copy(loading = true) }
             val folders = api.folders()
-            val (old, label) = _state.value.let { it.folder to it.label }
-            val folder = if (label != null) null else folders.firstOrNull { it.id == old?.id } ?: folders.firstOrNull { it.system == INBOX } ?: folders.firstOrNull()
-            _state.update { it.copy(folders = folders, folder = folder) }
-            if (folder == null && label == null) return@run
-            val mails = api.mails(folder?.id, search = _state.value.search, label = label?.id)
+            val now = _state.updateAndGet { s ->
+                s.copy(folders = folders, folder = if (s.label != null) null else folders.firstOrNull { it.id == s.folder?.id } ?: folders.firstOrNull { it.system == INBOX } ?: folders.firstOrNull())
+            }
+            val folder = now.folder
+            if (folder == null && now.label == null) return@run
+            val mails = api.mails(folder?.id, search = now.search, label = now.label?.id)
             // ponytail: older mail that was changed elsewhere stays as it was until a fresh start, reload all pages if that matters
             val verdicts = judge(mails, folder)
-            _state.update { it.copy(verdicts = it.verdicts + verdicts, mails = if (fresh) mails else inboxNow(mails, it.mails), more = mails.size >= Api.PAGE, loading = false, refreshes = it.refreshes + 1) }
+            _state.update { if (it.view != now.view) it else it.copy(verdicts = it.verdicts + verdicts, mails = if (fresh) mails else inboxNow(mails, it.mails), more = mails.size >= Api.PAGE, loading = false, refreshes = it.refreshes + 1) }
             if (folder?.system == INBOX) quietly {
                 val bulk = folders.firstOrNull { it.system == BULK }?.let { api.mails(it.id).firstOrNull() }
                 _state.update { it.copy(bulk = bulk) }
@@ -273,12 +302,12 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         val now = _state.value
         if (now.loading || !now.more || (now.folder == null && now.label == null)) return
         listing = run {
-            _state.update { it.copy(loading = true) }
+            _state.update { it.copy(loading = true, updating = true) }
             // Rounded down: after deleting some, the last page is loaded again to not skip what moved up.
             val page = api.mails(now.folder?.id, now.mails.size / Api.PAGE, now.search, now.label?.id)
             // New mail shifts the pages, so some can come twice.
             val verdicts = judge(page, now.folder)
-            _state.update { s -> s.copy(verdicts = s.verdicts + verdicts, mails = (s.mails + page).distinctBy { it.id }, more = page.size >= Api.PAGE) }
+            _state.update { s -> if (s.view != now.view) s else s.copy(verdicts = s.verdicts + verdicts, mails = (s.mails + page).distinctBy { it.id }, more = page.size >= Api.PAGE) }
         }
     }
 
@@ -677,7 +706,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun emptyTrash() = run {
-        _state.update { it.copy(loading = true) }
+        _state.update { it.copy(loading = true, updating = false) }
         api.emptyTrash(_state.value.folders)
         _state.update { if (it.folder?.system == TRASH) it.copy(mails = emptyList(), more = false, message = text(R.string.trash_emptied)) else it.copy(message = text(R.string.trash_emptied)) }
         refresh()
@@ -794,14 +823,14 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     fun messageShown() = _state.update { it.copy(message = null) }
 
     private fun change(mail: Mail) = _state.update { s ->
-        s.copy(mails = s.mails.map { if (it.id == mail.id) mail else it }, thread = s.thread.map { if (it.id == mail.id) mail else it }, open = if (s.open?.id == mail.id) mail else s.open)
+        s.edited { list -> list.map { if (it.id == mail.id) mail else it } }.copy(thread = s.thread.map { if (it.id == mail.id) mail else it }, open = if (s.open?.id == mail.id) mail else s.open)
     }
 
     private fun gone(mails: List<Mail>, message: String) {
         val ids = mails.map { it.id }.toSet()
         mails.forEach(checker::dismiss)
         if (_state.value.open?.id in ids) close()
-        _state.update { s -> s.copy(mails = s.mails.filter { it.id !in ids }, message = message) }
+        _state.update { s -> s.edited { list -> list.filter { it.id !in ids } }.copy(message = message) }
         showFilter()
     }
 
@@ -809,7 +838,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         try {
             withContext(Dispatchers.Default) { work() }
         } finally {
-            _state.update { it.copy(loading = false) }
+            // A stopped one was replaced by one that still loads.
+            if (currentCoroutineContext().isActive) _state.update { it.copy(loading = false) }
         }
     }
 

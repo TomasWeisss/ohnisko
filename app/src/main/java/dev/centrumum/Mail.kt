@@ -12,7 +12,8 @@ data class Person(val name: String, val email: String) {
     fun matches(typed: String) = plain(typed.trim()).let { plain(email).startsWith(it) || " $it" in " ${plain(name)}" }
 }
 
-data class Folder(val id: String, val name: String, val unread: Int, val system: String, val level: Int)
+/** [count] is all its mail, also what was read. */
+data class Folder(val id: String, val name: String, val unread: Int, val system: String, val level: Int, val count: Int = 0)
 
 /** [color] is Centrum's number for it, not a colour value. */
 data class Label(val id: String, val name: String, val color: Int)
@@ -79,7 +80,10 @@ fun mail(o: JSONObject) = Mail(
     folder = o.text("folder-id"),
 )
 
-fun folder(o: JSONObject) = Folder(o.text("id"), o.text("name"), o.text("unread").toIntOrNull() ?: 0, o.text("system").lowercase(), o.text("level").toIntOrNull() ?: 0)
+fun folder(o: JSONObject) = Folder(
+    o.text("id"), o.text("name"), o.text("unread").toIntOrNull() ?: 0, o.text("system").lowercase(), o.text("level").toIntOrNull() ?: 0,
+    count = o.text("count").toIntOrNull() ?: 0,
+)
 
 fun label(o: JSONObject) = Label(o.text("id"), o.text("name"), o.text("color").toIntOrNull() ?: 0)
 

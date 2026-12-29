@@ -178,7 +178,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                         val selected = folder.id == state.folder?.id
                         DrawerItem(
                             folder.name, folder.icon(selected), selected, Modifier.padding(start = 16.dp * folder.level.coerceIn(0, 4)),
-                            unread = folder.unread, quiet = folder.isJunk,
+                            count = if (folder.isJunk) folder.count else folder.unread, quiet = folder.isJunk,
                         ) {
                             typed = ""
                             vm.openFolder(folder)
@@ -463,20 +463,20 @@ private fun ColumnScope.DrawerHeader(state: MailState, onSettings: () -> Unit) {
     Spacer(Modifier.height(16.dp))
 }
 
-/** [quiet] is for unread mail that needs no attention. */
+/** [quiet] is for a [count] that needs no attention. */
 @Composable
 private fun DrawerItem(
     name: String, icon: Int, selected: Boolean, modifier: Modifier = Modifier,
-    unread: Int = 0, quiet: Boolean = false, tint: Color? = null, onClick: () -> Unit,
+    count: Int = 0, quiet: Boolean = false, tint: Color? = null, onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     NavigationDrawerItem(
         label = { Text(name, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         selected = selected,
         icon = { Icon(painterResource(icon), contentDescription = null, tint = tint ?: if (selected) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(22.dp)) },
-        badge = if (unread > 0) ({
+        badge = if (count > 0) ({
             Text(
-                "$unread", style = MaterialTheme.typography.labelMedium, fontWeight = if (quiet) FontWeight.Normal else FontWeight.Bold,
+                "$count", style = MaterialTheme.typography.labelMedium, fontWeight = if (quiet) FontWeight.Normal else FontWeight.Bold,
                 color = if (selected) colors.onSecondaryContainer else if (quiet) colors.onSurfaceVariant else colors.primary,
             )
         }) else null,

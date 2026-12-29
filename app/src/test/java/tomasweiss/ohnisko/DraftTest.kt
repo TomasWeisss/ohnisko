@@ -25,6 +25,12 @@ class DraftTest {
         assertEquals(emptyList<String>() to "Jana No", takeAddresses("Jana No"))
     }
 
+    @Test fun findsBcc() {
+        val head = "To: jana@example.com\nBcc: \"x@y.cz\" <Petr@example.com>,\n =?UTF-8?B?SmFuYQ==?= <a@b.cz>, a@b.cz\nSubject: Bcc: no@example.com"
+        assertEquals(listOf(petr, Person("", "a@b.cz")), bcc(head))
+        assertEquals(emptyList<Person>(), bcc("To: jana@example.com"))
+    }
+
     @Test fun findsPeopleWithoutAccents() {
         val tomas = Person("Tomáš Weiss", "tw@example.com")
         for (typed in listOf("Tomas", "tomáš w", "weiss", "TW@")) assertTrue(typed, tomas.matches(typed))

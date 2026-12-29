@@ -588,15 +588,20 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** One from Centrum's own drafts folder. */
     private fun editDraft(mail: Mail) = compose(original = mail.id) {
-        val body = api.body(mail.id)
+        val (body, head) = coroutineScope {
+            val head = async { api.head(mail.id) }
+            api.body(mail.id) to head.await()
+        }
         val (text, quote) = if (body.html) splitQuote(body.text) else body.text to ""
         Draft(
-            recipients = mail.to.map { Recipient(it) } + body.cc.map { Recipient(it, Kind.CC) } + body.bcc.map { Recipient(it, Kind.BCC) },
+            recipients = mail.to.map { Recipient(it) } + body.cc.map { Recipient(it, Kind.CC) } + (body.bcc + bcc(head)).distinctBy { it.email }.map { Recipient(it, Kind.BCC) },
             subject = mail.subject,
             // ponytail: drafts from other apps lose bold and the like, keep the HTML if this app ever gets formatting
             text = if (body.html) Html.fromHtml(text, Html.FROM_HTML_MODE_COMPACT).toString().replace('\u00a0', ' ').trimEnd() else text,
             quote = quote,
             files = files(mail, body),
+            // The last one is the draft's own.
+            references = references(head).dropLast(1),
         )
     }
 

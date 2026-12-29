@@ -130,6 +130,11 @@ internal fun splitQuote(html: String): Pair<String, String> {
     return if (at < 0) html to "" else html.take(at) to html.drop(at)
 }
 
+/** Whom the draft with this [head] goes to as a Bcc, which Centrum leaves out when it sends the text. */
+internal fun bcc(head: String): List<Person> = headerLines(head).filter { it.startsWith("Bcc:", ignoreCase = true) }
+    // A name can look like an address too.
+    .flatMap { ADDRESS.findAll(it.substringAfter(':').replace(Regex("\"[^\"]*\""), " ")) }.map { Person("", it.value.lowercase()) }.distinct()
+
 /** The whole mail in the format that mail servers use. Leaves out who gets a Bcc, or everyone would see them. */
 internal fun eml(from: Person, draft: Draft, now: Date = Date()): ByteArray {
     val line = "=_${UUID.randomUUID()}"

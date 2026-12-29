@@ -109,7 +109,8 @@ fun mailBody(o: JSONObject) = MailBody(
         .map {
             val calendar = it.text("type").startsWith("text/calendar", ignoreCase = true)
             // Invitations often come without a name.
-            val name = plainName(it.text("filename").ifEmpty { it.text("name") }).ifEmpty { if (calendar) "invite.ics" else "" }
+            val given = plainName(it.text("filename").ifEmpty { it.text("name") }).ifEmpty { if (calendar) "invite.ics" else "" }
+            val name = if (given.isEmpty()) "" else safeName(given)
             Attachment(it.text("id"), name, it.text("size").toLongOrNull() ?: 0, calendar || name.endsWith(".ics", ignoreCase = true))
         }.filter { it.name.isNotEmpty() },
 )
@@ -136,6 +137,9 @@ private val ENCLOSED_PICTURE = Regex("${Regex.escape(ENCLOSED)}([0-9a-fA-F]+)/([
 
 /** The ids of the mail and of the attachment, or null if [url] is something else. */
 internal fun enclosedPicture(url: String) = ENCLOSED_PICTURE.matchEntire(url)?.destructured?.let { (mail, id) -> mail to id }
+
+/** The ids of the attachments that [html] may show as pictures. */
+internal fun enclosedPictures(html: String) = ENCLOSED_PICTURE.each(html).map { it.group(2)!! }.toSet()
 
 private val OWN_IMAGE = Regex("<img\\b(?>[^<>]*?\\ssrc\\s*=\\s*[\"']?(data:|${Regex.escape(ENCLOSED)}))[^<>]*>", RegexOption.IGNORE_CASE)
 private val PICTURE = Regex("<img|background", RegexOption.IGNORE_CASE)

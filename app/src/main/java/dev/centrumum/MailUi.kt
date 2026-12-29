@@ -1,8 +1,6 @@
 package dev.centrumum
 
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.Intent
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,21 +66,28 @@ fun MailUi(vm: MailViewModel) {
     val resources = LocalResources.current
     LaunchedEffect(state.saved) {
         state.saved?.let {
-            val tapped = snackbar.showSnackbar(resources.getString(R.string.saved_to_downloads), actionLabel = resources.getString(R.string.open), duration = SnackbarDuration.Long)
+            val tapped = snackbar.showSnackbar(resources.getString(R.string.saved_to_downloads), actionLabel = if (it.opens) resources.getString(R.string.open) else null, duration = if (it.opens) SnackbarDuration.Long else SnackbarDuration.Short)
             if (tapped == SnackbarResult.ActionPerformed) try {
-                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, it.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                context.startActivity(viewFile(it))
             } catch (_: ActivityNotFoundException) {
                 snackbar.showSnackbar(resources.getString(R.string.no_app, it.name))
             }
             vm.savedShown()
         }
     }
+    LaunchedEffect(state.launch) {
+        state.launch?.let {
+            try {
+                context.startActivity(viewFile(it))
+            } catch (_: ActivityNotFoundException) {
+                snackbar.showSnackbar(resources.getString(R.string.no_app, it.name))
+            }
+            vm.launched()
+        }
+    }
     LaunchedEffect(state.export) {
         state.export?.let {
-            val send = Intent(Intent.ACTION_SEND).setType(it.type).putExtra(Intent.EXTRA_STREAM, it.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            // Or the share menu itself may not read the file, and shows a number as its name.
-            send.clipData = ClipData.newRawUri(it.name, it.uri)
-            context.startActivity(Intent.createChooser(send, null))
+            context.startActivity(shareFile(it))
             vm.exportShown()
         }
     }
@@ -103,6 +109,7 @@ fun MailUi(vm: MailViewModel) {
             val shown = lastOf(state.takeIf { it.signedIn == signedIn }) ?: return@Crossfade
             if (signedIn) Pages(shown, vm) else SignIn(shown, vm::signIn)
         }
+        state.doubt?.let { DoubtDialog(it, vm) }
         Box(Modifier.fillMaxSize().imePadding().padding(bottom = 104.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) { Message(it) } }
     }
 }
@@ -135,13 +142,16 @@ private fun Pages(state: MailState, vm: MailViewModel) {
         read = mail.id to row
         vm.open(mail)
     }
+    // The card of the file that was opened.
+    val card = remember { TappedFile() }
     MailList(vm, state, onSettings = { settings = true }, onSuspects = { suspects = true }, onOpen = onOpen, onWrite = { button ->
         vm.write()
         written = vm.writing to button
     })
     Layer(state.takeIf { settings }, { settings = false }) { SettingsScreen(it, vm, onSuspects = { suspects = true }, onClose = { settings = false }) }
     Layer(state.takeIf { suspects }, { suspects = false }) { Suspects(it.caught, vm, onOpen, onClose = { suspects = false }) }
-    Layer(state.takeIf { it.open != null }, vm::close, from = { now -> read?.takeIf { it.first == now.open?.id }?.second }) { Reader(it.open!!, it, vm) }
+    Layer(state.takeIf { it.open != null }, vm::close, from = { now -> read?.takeIf { it.first == now.open?.id }?.second }) { CompositionLocalProvider(LocalTappedFile provides card) { Reader(it.open!!, it, vm) } }
+    Layer(state.viewing, vm::closeFile, from = { now -> card.origin.takeIf { card.key == now.key } }) { FileViewer(it, onSave = { vm.download(it) }, onClose = vm::closeFile) }
     Layer(vm.writing, vm::closeWriting, rises = true, from = { now -> written?.takeIf { it.first === now }?.second }) { Composer(it, state, vm) }
 }
 

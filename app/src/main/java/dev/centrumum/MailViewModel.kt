@@ -81,9 +81,15 @@ data class MailState(
     /** What [open] invites to. */
     val event: Event? = null,
     val message: String? = null,
-    /** The [Attachment.id]s on their way, and the last one that arrived. */
+    /** The [fileKey]s on their way, to open them or to Downloads. */
+    val opening: Set<String> = emptySet(),
     val downloading: Set<String> = emptySet(),
+    /** The last file that got to Downloads. */
     val saved: Saved? = null,
+    /** The file that is shown, the one that goes to another app next, and the one to decide about. */
+    val viewing: Opened? = null,
+    val launch: Saved? = null,
+    val doubt: Doubt? = null,
     /** The exported filter, until the share menu opens. */
     val export: Saved? = null,
     val exporting: Boolean = false,
@@ -142,12 +148,21 @@ data class MailState(
 
     fun showsPictures(mail: Mail) = isClear(mail) && (allPictures || mail.from.email in pictureSenders && mail.key !in unconfirmed)
 
+    /** They come from Centrum, but no file of a mail that may be spam is touched. */
+    fun showsPreviews(mail: Mail) = isClear(mail)
+
     /** A logo would make spam look real. */
     fun showsLogo(mail: Mail) = logos && isClear(mail)
 
     /** Spam often pretends to come from the user, so their own address is never remembered. For an unconfirmed sender it would change nothing. */
     fun canRemember(mail: Mail) = !isSuspect(mail) && mail.key !in unconfirmed && mail.from.email !in setOf("", email)
 }
+
+/** A file that needs a yes first. [why] is a text, and [save] whether it can only be saved. */
+data class Doubt(val mail: Mail, val attachment: Attachment, val why: Int, val save: Boolean)
+
+/** The ids of attachments are only unique within their mail. */
+fun fileKey(mail: Mail, attachment: Attachment) = "${mail.id}/${attachment.id}"
 
 /** The mail being written. Compose state instead of a flow, or fast typing would jump. Only changed on the main thread. */
 class Writing(val id: String, val original: String?) {
@@ -172,6 +187,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private val checker = (app as App).checker
     val logos = (app as App).logos
     val previews = (app as App).previews
+    val files = (app as App).files
     private val _state = MutableStateFlow(MailState(settings.signedIn, settings.email))
     val state = _state.asStateFlow()
     private var listing: Job? = null
@@ -245,6 +261,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         forgetWriting()
         logos.clear()
         previews.clear()
+        files.clear()
         // The pictures of all mails share one cache, which only a WebView can clear.
         WebView(app).apply { clearCache(true) }.destroy()
         CookieManager.getInstance().removeAllCookies(null)
@@ -358,7 +375,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         if (_state.value.isIn(mail, DRAFTS)) return editDraft(mail)
         checker.dismiss(mail)
         reading?.cancel()
-        _state.update { it.copy(open = mail, body = null, bodyError = null, event = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet()) }
+        _state.update { it.copy(open = mail, viewing = null, doubt = null, body = null, bodyError = null, event = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet()) }
         reading = viewModelScope.launch {
             try {
                 val verdict = withContext(Dispatchers.Default) { judge(listOf(mail)) }
@@ -679,7 +696,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun close() {
         reading?.cancel()
-        _state.update { it.copy(open = null, body = null, bodyError = null, event = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet()) }
+        _state.update { it.copy(open = null, viewing = null, doubt = null, body = null, bodyError = null, event = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet()) }
     }
 
     fun mark(mails: List<Mail>, read: Boolean) = run {
@@ -793,22 +810,86 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         showFilter()
     }
 
-    fun download(mail: Mail, attachment: Attachment) {
-        if (attachment.id in _state.value.downloading) return
-        if (_state.value.isSuspect(mail)) {
-            _state.update { it.copy(message = text(R.string.suspect_download)) }
-            return
-        }
+    /** Loads the file into the cache and opens it. If it could be harmful, the user has to be [sure]. */
+    fun openFile(mail: Mail, attachment: Attachment, sure: Boolean = false) {
+        val key = fileKey(mail, attachment)
+        val now = _state.value
+        if (key in now.opening || blocked(mail)) return
+        val opening = opening(attachment.name)
+        if (opening == Opening.SAVE || opening == Opening.ASK && !sure) return ask(mail, attachment, fileWarning(attachment.name))
         run {
-            _state.update { it.copy(downloading = it.downloading + attachment.id) }
+            _state.update { it.copy(opening = it.opening + key) }
             try {
-                val saved = api.attachment(mail.id, attachment.id) { saveDownload(app, safeName(attachment.name), it) }
-                _state.update { it.copy(saved = saved) }
+                val file = files.get(mail, attachment)
+                val fits = files.fits(attachment.name, file)
+                // The user went on to something else.
+                if (_state.value.open?.id != now.open?.id) return@run
+                if (!fits && !sure) return@run ask(mail, attachment, R.string.file_mismatch)
+                val opened = files.opened(mail, attachment, file)
+                _state.update { if (opening == Opening.HERE && fits) it.copy(viewing = opened) else it.copy(launch = opened.shared) }
             } finally {
-                _state.update { it.copy(downloading = it.downloading - attachment.id) }
+                _state.update { it.copy(opening = it.opening - key) }
             }
         }
     }
+
+    /** Copies the file to Downloads. */
+    fun download(mail: Mail, attachment: Attachment, sure: Boolean = false) {
+        val key = fileKey(mail, attachment)
+        if (key in _state.value.downloading || blocked(mail)) return
+        val opening = opening(attachment.name)
+        if (opening == Opening.SAVE && !sure) return ask(mail, attachment, fileWarning(attachment.name))
+        run {
+            _state.update { it.copy(downloading = it.downloading + key) }
+            try {
+                val file = files.get(mail, attachment)
+                val opens = (opening == Opening.HERE || opening == Opening.APP) && files.fits(attachment.name, file)
+                val saved = withContext(Dispatchers.IO) { file.inputStream().use { saveDownload(app, attachment.name, it) } }
+                _state.update { it.copy(saved = saved.copy(opens = opens)) }
+            } finally {
+                _state.update { it.copy(downloading = it.downloading - key) }
+            }
+        }
+    }
+
+    /** Copies all [attachments] to Downloads, except apps, because each of those needs a yes. */
+    fun downloadAll(mail: Mail, attachments: List<Attachment>) {
+        attachments.singleOrNull()?.let { return download(mail, it) }
+        if (blocked(mail)) return
+        val (apps, safe) = attachments.partition { opening(it.name) == Opening.SAVE }
+        val keys = safe.map { fileKey(mail, it) }.toSet()
+        if (keys.any { it in _state.value.downloading }) return
+        run {
+            _state.update { it.copy(downloading = it.downloading + keys) }
+            try {
+                safe.forEach { attachment ->
+                    val file = files.get(mail, attachment)
+                    withContext(Dispatchers.IO) { file.inputStream().use { saveDownload(app, attachment.name, it) } }
+                    _state.update { it.copy(downloading = it.downloading - fileKey(mail, attachment)) }
+                }
+                val done = listOfNotNull(if (safe.isEmpty()) null else count(R.plurals.files_saved, safe.size), if (apps.isEmpty()) null else text(R.string.apps_left_out))
+                _state.update { it.copy(message = done.joinToString(" ")) }
+            } finally {
+                _state.update { it.copy(downloading = it.downloading - keys) }
+            }
+        }
+    }
+
+    /** Copies the file that is shown to Downloads. */
+    fun download(opened: Opened) = run {
+        val saved = withContext(Dispatchers.IO) { opened.file.inputStream().use { saveDownload(app, opened.shared.name, it) } }
+        _state.update { it.copy(saved = saved) }
+    }
+
+    private fun blocked(mail: Mail) = _state.value.isSuspect(mail).also { if (it) _state.update { s -> s.copy(message = text(R.string.suspect_download)) } }
+
+    private fun ask(mail: Mail, attachment: Attachment, why: Int) = _state.update { it.copy(doubt = Doubt(mail, attachment, why, save = opening(attachment.name) == Opening.SAVE)) }
+
+    fun doubtShown() = _state.update { it.copy(doubt = null) }
+
+    fun launched() = _state.update { it.copy(launch = null) }
+
+    fun closeFile() = _state.update { it.copy(viewing = null) }
 
     /** A picture inside a mail. Blocks, because the WebView asks for it on a thread of its own. */
     fun picture(mail: String, id: String): ByteArray? = try {

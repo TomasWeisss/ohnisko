@@ -88,14 +88,39 @@
     <string name="link_website">Táto správa môže byť spam alebo podvrh. Odkaz vedie na %s. Nezadávajte tam heslo ani číslo karty.</string>
     <string name="link_unknown">Táto správa môže byť spam alebo podvrh. Odkaz vedie na neznámy web. Nezadávajte tam heslo ani číslo karty.</string>
     <string name="label">Štítok</string>
-    <string name="attachment">Príloha</string>
     <string name="download">Stiahnuť</string>
-    <plurals name="and_more">
-        <item quantity="one">a %d ďalšia</item>
-        <item quantity="few">a %d ďalšie</item>
-        <item quantity="many">a %d ďalšej</item>
-        <item quantity="other">a %d ďalších</item>
+    <plurals name="files">
+        <item quantity="one">%d súbor</item>
+        <item quantity="few">%d súbory</item>
+        <item quantity="many">%d súboru</item>
+        <item quantity="other">%d súborov</item>
     </plurals>
+    <string name="download_all">Stiahnuť všetko</string>
+    <plurals name="files_saved">
+        <item quantity="one">Do stiahnutých súborov uložený %d súbor.</item>
+        <item quantity="few">Do stiahnutých súborov uložené %d súbory.</item>
+        <item quantity="many">Do stiahnutých súborov uložených %d súboru.</item>
+        <item quantity="other">Do stiahnutých súborov uložených %d súborov.</item>
+    </plurals>
+    <string name="apps_left_out">Aplikácie sa vynechali, uložte ich po jednej.</string>
+    <string name="show_files">Prejsť k súborom</string>
+    <plurals name="show_inline">
+        <item quantity="one">Zobraziť %d obrázok z textu</item>
+        <item quantity="few">Zobraziť %d obrázky z textu</item>
+        <item quantity="many">Zobraziť %d obrázka z textu</item>
+        <item quantity="other">Zobraziť %d obrázkov z textu</item>
+    </plurals>
+    <string name="open_file">Otvoriť tento súbor?</string>
+    <string name="save_file">Uložiť túto aplikáciu?</string>
+    <string name="save">Uložiť</string>
+    <string name="open_in">Otvoriť v inej aplikácii</string>
+    <string name="cannot_show">Tento súbor sa tu nedá zobraziť</string>
+    <string name="page">Strana %1$d z %2$d</string>
+    <string name="file_web">Webové stránky v pošte bývajú falošné prihlasovacie formuláre. Nezadávajte tam heslo ani číslo karty.</string>
+    <string name="file_archive">Archívy môžu skrývať škodlivé súbory. Otvorte ho, iba ak ste ho čakali.</string>
+    <string name="file_unknown">Súbory tohto typu môžu byť škodlivé. Otvorte ho, iba ak ste ho čakali.</string>
+    <string name="file_app">Toto je aplikácia. Aplikácie z pošty často kradnú heslá a peniaze. Uložte ju, iba ak presne viete, čo je zač.</string>
+    <string name="file_mismatch">Obsah nezodpovedá názvu súboru. To je častý trik. Otvorte ho, iba ak ste ho čakali.</string>
     <string name="forwarded">Preposlané · %s</string>
     <string name="try_again">%s. Skúsiť znova</string>
     <string name="invitation">Pozvánka</string>
@@ -243,5 +268,5 @@
     <string name="cannot_read_file">Telefón nemohol prečítať súbor</string>
     <string name="cannot_store">Telefón nemohol bezpečne uložiť heslo</string>
     <string name="nothing_to_share">Zatiaľ nie je čo zdieľať. Najprv označte viac spamu.</string>
-    <string name="suspect_download">Toto môže byť spam alebo podvrh. Súbory sa budú dať stiahnuť, keď správu označíte, že nie je spam.</string>
+    <string name="suspect_download">Toto môže byť spam alebo podvrh. Súbory sa budú dať otvoriť, keď správu označíte, že nie je spam.</string>
 </resources>

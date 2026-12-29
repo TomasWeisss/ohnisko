@@ -8,8 +8,8 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import java.io.InputStream
 
-/** A file in the phone's Downloads folder. */
-data class Saved(val name: String, val uri: Uri, val type: String)
+/** A file that other apps can get, such as one in the phone's Downloads folder. [opens] unless that needs a warning first. */
+data class Saved(val name: String, val uri: Uri, val type: String, val opens: Boolean = true)
 
 /** Writes [data] to a new file in the phone's Downloads folder. Nothing stays there if it fails halfway. */
 fun saveDownload(context: Context, name: String, data: InputStream): Saved {

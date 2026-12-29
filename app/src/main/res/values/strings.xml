@@ -84,12 +84,33 @@
     <string name="link_website">This mail may be spam or forged. The link leads to %s. Don\'t enter a password or card number there.</string>
     <string name="link_unknown">This mail may be spam or forged. The link leads to an unknown website. Don\'t enter a password or card number there.</string>
     <string name="label">Label</string>
-    <string name="attachment">Attachment</string>
     <string name="download">Download</string>
-    <plurals name="and_more">
-        <item quantity="one">and %d more</item>
-        <item quantity="other">and %d more</item>
+    <plurals name="files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
     </plurals>
+    <string name="download_all">Download all</string>
+    <plurals name="files_saved">
+        <item quantity="one">%d file saved to Downloads.</item>
+        <item quantity="other">%d files saved to Downloads.</item>
+    </plurals>
+    <string name="apps_left_out">Apps were left out, save them one by one.</string>
+    <string name="show_files">Go to the files</string>
+    <plurals name="show_inline">
+        <item quantity="one">Show %d picture from the text</item>
+        <item quantity="other">Show %d pictures from the text</item>
+    </plurals>
+    <string name="open_file">Open this file?</string>
+    <string name="save_file">Save this app?</string>
+    <string name="save">Save</string>
+    <string name="open_in">Open in another app</string>
+    <string name="cannot_show">This file can\'t be shown here</string>
+    <string name="page">Page %1$d of %2$d</string>
+    <string name="file_web">Web pages in mail are often fake sign-in forms. Don\'t enter a password or card number there.</string>
+    <string name="file_archive">Archives can hide harmful files. Only open it if you expected it.</string>
+    <string name="file_unknown">Files of this kind can be harmful. Only open it if you expected it.</string>
+    <string name="file_app">This is an app. Apps that come by mail often steal passwords and money. Only save it if you know exactly what it is.</string>
+    <string name="file_mismatch">The content isn\'t what the name says. That is a common trick. Only open it if you expected it.</string>
     <string name="forwarded">Forwarded · %s</string>
     <string name="try_again">%s. Try again</string>
     <string name="invitation">Invitation</string>
@@ -223,5 +244,5 @@
     <string name="cannot_read_file">The phone couldn\'t read the file</string>
     <string name="cannot_store">The phone could not store the password safely</string>
     <string name="nothing_to_share">Nothing to share yet. Mark more spam first.</string>
-    <string name="suspect_download">This may be spam or forged. Mark it as not spam to download its files.</string>
+    <string name="suspect_download">This may be spam or forged. Mark it as not spam to open its files.</string>
 </resources>

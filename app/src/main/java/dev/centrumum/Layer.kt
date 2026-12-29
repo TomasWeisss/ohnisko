@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -30,6 +31,7 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -98,12 +100,12 @@ fun <T : Any> Layer(value: T?, onBack: () -> Unit, rises: Boolean = false, from:
     Box(Modifier.fillMaxSize().then(if (open) Modifier.ignoreTouches() else Modifier).drawBehind { drawRect(Color.Black, alpha = 0.32f * shown.value.coerceIn(0f, 1f)) })
     Box(
         Modifier.fillMaxSize().graphicsLayer {
+            growth?.page = size
             val away = 1f - shown.value
             val round = (away * 4).coerceIn(0f, 1f)
             clip = round > 0f
             if (origin != null) {
-                val corner = if (origin.button) 16.dp else 0.dp
-                shape = Part(lerp(origin.bounds, size.toRect(), shown.value), lerp(32.dp, corner, away) * round)
+                shape = Part(lerp(origin.bounds, size.toRect(), shown.value), lerp(32.dp, origin.corner, away) * round)
             } else {
                 shape = RoundedCornerShape(32.dp * round)
                 if (rises) translationY = away * size.height else {
@@ -131,7 +133,11 @@ fun <T : Any> Layer(value: T?, onBack: () -> Unit, rises: Boolean = false, from:
             origin?.look?.let { look ->
                 Box(
                     Modifier.width(with(LocalDensity.current) { origin.bounds.width.toDp() })
-                        .graphicsLayer { alpha = 1f - ((shown.value - 0.15f) / 0.2f).coerceIn(0f, 1f) }.clearAndSetSemantics {},
+                        .graphicsLayer {
+                            alpha = 1f - ((shown.value - 0.15f) / 0.2f).coerceIn(0f, 1f)
+                            // Or what moved out of its place would be cut off while it fades.
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }.clearAndSetSemantics {},
                 ) { look() }
             }
         }
@@ -141,8 +147,8 @@ fun <T : Any> Layer(value: T?, onBack: () -> Unit, rises: Boolean = false, from:
 /** False while the page comes in for the first time. Anything slow waits for it, or the page would stutter. */
 val LocalSettled = compositionLocalOf { true }
 
-/** What a page grows out of: a row, or the write [button]. Knows where that is now, or where it was last. */
-class Origin(val button: Boolean = false) {
+/** What a page grows out of: a row, a card with round [corner]s, or the write [button]. Knows where that is now, or where it was last. */
+class Origin(val button: Boolean = false, val corner: Dp = if (button) 16.dp else 0.dp) {
     /**
      * The same once more. The page has it on top while it is small, so at the end nothing is left to fade out.
      * Its parts have to use [leaves].
@@ -155,6 +161,8 @@ class Origin(val button: Boolean = false) {
 
     /** Where [part] is within the whole. */
     fun offset(part: String) = find(part)?.let { it.topLeft - bounds.topLeft }
+
+    fun area(part: String) = find(part)?.translate(-bounds.topLeft)
 
     private fun find(part: String): Rect? {
         placed[part]?.takeIf { it.isAttached }?.let { known[part] = Rect(it.positionInRoot(), it.size.toSize()) }
@@ -173,6 +181,13 @@ class Origin(val button: Boolean = false) {
 class Growth(val origin: Origin, val shown: () -> Float) {
     /** The parts in the page, see [arrives]. */
     val ends = mutableMapOf<String, End>()
+    /** Whether what [unfolds] is there. Otherwise the [Origin.look] has to show it. */
+    var unfolded by mutableStateOf(false)
+    /** The size of the whole page. */
+    var page = Size.Zero
+
+    /** How large the part of the page is that shows now. */
+    val size get() = lerp(origin.bounds, page.toRect(), shown()).size
 }
 
 /** Where a part is in the page, and how large it was before compared to now. */
@@ -196,6 +211,36 @@ fun Modifier.arrives(part: String, scale: Float = 1f): Modifier {
         scaleY = scaleX
         // Under the same part of the row's look, which goes once this is all there.
         alpha = (growth.shown() / 0.15f).coerceIn(0f, 1f)
+    }
+}
+
+/**
+ * Something large that comes from where [part] was marked in the [Origin], which showed the same but cropped, from the [top] or the middle.
+ * [inside] is where it is in this.
+ */
+@Composable
+fun Modifier.unfolds(part: String, top: Boolean, inside: () -> Rect): Modifier {
+    val growth = LocalGrowth.current ?: return this
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    return onPlaced {
+        place[0] = it
+        // For the same in the look, which moves along.
+        growth.origin.area(part)?.let { start -> growth.ends[part] = End(it, start.width / it.size.width) }
+    }.graphicsLayer {
+        val shown = growth.shown()
+        val here = place[0]?.takeIf { it.isAttached && shown < 1f }?.positionInRoot() ?: return@graphicsLayer
+        val start = growth.origin.area(part) ?: return@graphicsLayer
+        val end = inside()
+        if (end.isEmpty) return@graphicsLayer
+        val small = maxOf(start.width / end.width, start.height / end.height)
+        val cropped = Offset((start.width - end.width * small) / 2, if (top) 0f else (start.height - end.height * small) / 2)
+        val now = 1f + (small - 1f) * (1f - shown)
+        val move = lerp(start.topLeft + cropped, here + end.topLeft, shown) - here - end.topLeft * now
+        transformOrigin = TransformOrigin(0f, 0f)
+        scaleX = now
+        scaleY = now
+        translationX = move.x
+        translationY = move.y
     }
 }
 

@@ -32,5 +32,20 @@
             android:name=".CheckService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Reads files from strangers, so it may do nothing else. -->
+        <service
+            android:name=".DecoderService"
+            android:exported="false"
+            android:isolatedProcess="true" />
+        <!-- Hands a file to the app that the user opens it in. No other app can get it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/files" />
+        </provider>
     </application>
 </manifest>

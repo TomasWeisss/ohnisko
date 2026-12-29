@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -52,11 +54,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,6 +68,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -79,6 +85,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
 import java.util.Formatter
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,8 +118,8 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
             // The first WebView takes long to start.
             val body = state.body.takeIf { LocalSettled.current }
             val several = state.conversations && (state.thread.size > 1 || body?.quote != null)
-            // A comment and the mail below it only scroll together there.
-            if (body != null && (several || !body.forwarded?.comment.isNullOrEmpty())) return@Column Conversation(mail, body, state, vm)
+            // A comment and the mail below it only scroll together there, and so do the mail and its files.
+            if (body != null && (several || !body.forwarded?.comment.isNullOrEmpty() || body.attachments.isNotEmpty())) return@Column Conversation(mail, body, state, vm)
             val (pictures, setPictures) = pictures(mail, body, state, vm)
             if (state.conversations) Subject(title(mail.subject, several = false))
             Header(mail, state.body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null)
@@ -152,6 +160,8 @@ private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailV
     val before = thread.indexOfFirst { it.id == mail.id }
     // Or the opened mail would start below the screen.
     val skipped = if (all || before <= 3) 0 else before - 2
+    // The text has no height at first, so what is below it would show at the top and then jump.
+    var shown by remember(mail.id) { mutableStateOf(false) }
     if (state.conversations) Subject(title(mail.subject, thread.size > 1))
     if (skipped > 0) {
         TextButton(onClick = { all = true }, modifier = Modifier.padding(horizontal = 4.dp)) { Text(pluralStringResource(R.plurals.show_earlier, skipped, skipped)) }
@@ -160,7 +170,9 @@ private fun Conversation(mail: Mail, body: MailBody, state: MailState, vm: MailV
     thread.drop(skipped).forEach { one ->
         key(one.id) {
             val text = if (one.id == mail.id) body else state.bodies[one.id]
-            if (text == null) Folded(one, state, vm) else Unfolded(one, text, opened = one.id == mail.id, state, vm)
+            Column(if (thread.indexOf(one) > before) Modifier.waits(shown) else Modifier) {
+                if (text == null) Folded(one, state, vm) else Unfolded(one, text, opened = one.id == mail.id, state, vm) { if (one.id == mail.id) shown = true }
+            }
         }
     }
 }
@@ -185,27 +197,47 @@ private fun Folded(mail: Mail, state: MailState, vm: MailViewModel) {
 }
 
 @Composable
-private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailState, vm: MailViewModel) {
+private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailState, vm: MailViewModel, onShown: () -> Unit) {
     val showQuote = stringResource(R.string.show_quote)
     var quote by rememberSaveable { mutableStateOf(false) }
     val (pictures, setPictures) = pictures(mail, body, state, vm)
-    Header(mail, body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null, onFold = if (opened) null else ({ vm.unfold(mail) }))
+    val files = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Header(mail, body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null, onFold = if (opened) null else ({ vm.unfold(mail) }), onFiles = { scope.launch { files.bringIntoView() } })
     if (opened) state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
     if (pictures == false) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
     val forwarded = body.forwarded
+    // See Conversation.
+    var commented by remember { mutableStateOf(forwarded?.comment.isNullOrEmpty()) }
+    var written by remember { mutableStateOf(false) }
     val shown = remember(body, quote) { if (forwarded != null) body.copy(text = forwarded.text) else if (quote || body.quote == null) body else body.copy(text = body.text.take(body.quote)) }
     if (forwarded != null) {
         if (forwarded.comment.isNotEmpty()) {
-            MailPage(body.copy(text = forwarded.comment), pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
-            HorizontalDivider()
+            MailPage(body.copy(text = forwarded.comment), pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true) { commented = true }
         }
-        ForwardedFrom(forwarded)
+        Column(Modifier.waits(commented)) {
+            if (forwarded.comment.isNotEmpty()) HorizontalDivider()
+            ForwardedFrom(forwarded)
+        }
     }
-    MailPage(shown, pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true)
-    if (body.quote != null) TextButton(onClick = { quote = !quote }, modifier = Modifier.padding(horizontal = 4.dp)) {
-        Text(if (quote) stringResource(R.string.hide_quote) else "•••", modifier = if (quote) Modifier else Modifier.semantics { contentDescription = showQuote })
+    MailPage(shown, pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true) {
+        written = true
+        onShown()
     }
-    HorizontalDivider()
+    Column(Modifier.waits(written && commented)) {
+        if (body.quote != null) TextButton(onClick = { quote = !quote }, modifier = Modifier.padding(horizontal = 4.dp)) {
+            Text(if (quote) stringResource(R.string.hide_quote) else "•••", modifier = if (quote) Modifier else Modifier.semantics { contentDescription = showQuote })
+        }
+        if (body.attachments.isNotEmpty()) Attachments(mail, body, state, vm, Modifier.bringIntoViewRequester(files))
+        HorizontalDivider()
+    }
+}
+
+/** Invisible until what is above it is [there], and then fades in. */
+@Composable
+private fun Modifier.waits(there: Boolean): Modifier {
+    val seen by animateFloatAsState(if (there) 1f else 0f)
+    return graphicsLayer { alpha = seen }.then(if (there) Modifier else Modifier.ignoreTouches())
 }
 
 @Composable
@@ -285,15 +317,17 @@ private fun RowScope.Answer(text: String, onClick: () -> Unit) =
         Text(text, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize))
     }
 
-/** Who wrote what and when. A tap on the sender shows the rest, and [onFold] hides the mail again. */
+/** Who wrote what and when. A tap on the sender shows the rest, [onFold] hides the mail again, and [onFiles] goes to its files. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewModel, onHidePictures: (() -> Unit)?, onFold: (() -> Unit)? = null) {
+private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewModel, onHidePictures: (() -> Unit)?, onFold: (() -> Unit)? = null, onFiles: () -> Unit = {}) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     // In sent mail the sender is always the user, so there the recipients matter.
     var details by rememberSaveable(mail.id) { mutableStateOf(onFold == null && state.folderOf(mail)?.system == SENT) }
-    val attachments = body?.attachments.orEmpty()
+    // The list already knows that there are some, so their line is there before the mail and nothing moves later.
+    val attachments = remember(body) { body?.split()?.let { (files, inline) -> if (files.isEmpty() && mail.attachments) inline else files }.orEmpty() }
+    val hasLine = attachments.isNotEmpty() || body == null && mail.attachments
     val turn by animateFloatAsState(if (details) 180f else 0f)
     val growth = LocalGrowth.current
     val still by remember(growth) { derivedStateOf { growth == null || growth.shown() == 1f } }
@@ -347,22 +381,23 @@ private fun Header(mail: Mail, body: MailBody?, state: MailState, vm: MailViewMo
                 }
             }
         }
-        // A few are enough to know what came, and leave room for the mail.
-        val shown = if (details) attachments else attachments.take(3)
-        shown.forEach {
+        if (hasLine) Row(Modifier.appears().fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.appears().fillMaxWidth().clickable(onClickLabel = stringResource(R.string.download)) { vm.download(mail, it) }.heightIn(min = 40.dp).padding(start = 28.dp, end = 16.dp),
+                Modifier.weight(1f).clickable(enabled = attachments.isNotEmpty(), onClickLabel = stringResource(R.string.show_files), onClick = onFiles).heightIn(min = 40.dp).padding(start = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_attachment), contentDescription = stringResource(R.string.attachment), tint = quiet, modifier = Modifier.size(16.dp))
-                Text(it.name, style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
-                if (it.size > 0) Text(fileSize(it.size), color = quiet, style = small)
-                if (it.id in state.downloading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(painterResource(R.drawable.ic_download), contentDescription = null, tint = quiet, modifier = Modifier.size(20.dp))
+                Icon(painterResource(R.drawable.ic_attachment), contentDescription = if (attachments.isEmpty()) stringResource(R.string.has_attachment) else null, tint = quiet, modifier = Modifier.size(16.dp))
+                val size = attachments.sumOf { it.size }
+                if (attachments.isNotEmpty()) Row {
+                    // What it is called says more than that it is one.
+                    Text(attachments.singleOrNull()?.name ?: pluralStringResource(R.plurals.files, attachments.size, attachments.size), style = small, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (size > 0) Text(" · " + fileSize(size), color = quiet, style = small, maxLines = 1)
+                }
             }
+            if (attachments.any { fileKey(mail, it) in state.downloading }) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+            else if (attachments.isNotEmpty()) SmallIcon(R.drawable.ic_download, stringResource(if (attachments.size == 1) R.string.download else R.string.download_all)) { vm.downloadAll(mail, attachments) }
         }
-        if (attachments.size > shown.size) Text((attachments.size - shown.size).let { pluralStringResource(R.plurals.and_more, it, it) }, color = quiet, style = small, modifier = Modifier.appears().padding(start = 68.dp, top = 6.dp))
-        HorizontalDivider(Modifier.appears().padding(top = 12.dp))
+        HorizontalDivider(Modifier.appears().padding(top = if (hasLine) 4.dp else 12.dp))
     }
 }
 
@@ -425,10 +460,11 @@ private fun ShowPictures(suspect: Boolean, onShow: () -> Unit) {
  * Shows untrusted mail. Scripts never run, and until the user allows pictures nothing is loaded from the internet,
  * because that would tell the sender that the mail was opened. Pictures that came with the mail are always there, from [enclosed].
  * Links open in the browser, those of a [suspect] only after showing where they lead. The [whole] mail is as high as its text, for a page that scrolls by itself.
+ * [onShown] is told when it has that height.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclosed: (String, String) -> ByteArray?, modifier: Modifier, whole: Boolean = false) {
+private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclosed: (String, String) -> ByteArray?, modifier: Modifier, whole: Boolean = false, onShown: () -> Unit = {}) {
     val page = mailPage(body, pictures)
     val context = LocalContext.current
     fun open(link: Uri) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, link)) } }
@@ -436,8 +472,13 @@ private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclos
     // The WebView stays while the filter can change its mind.
     val ask by rememberUpdatedState(suspect)
     asking?.let { link -> Confirm(stringResource(R.string.open_link), stringResource(linkWarning(link.scheme, link.host), link.host.orEmpty()) + "\n\n" + shortLink(link.toString()), stringResource(R.string.open_anyway), { asking = null }) { open(link) } }
+    // Something may still be wrong with a mail, and then the rest must not stay away.
+    LaunchedEffect(Unit) {
+        delay(2000)
+        onShown()
+    }
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { if (it.height > 0) onShown() },
         factory = { context ->
             WebView(context).apply {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)

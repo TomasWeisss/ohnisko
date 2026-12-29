@@ -87,13 +87,10 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
             Note(if (state.lastCheck == 0L) stringResource(R.string.not_checked) else stringResource(R.string.last_checked, DateUtils.getRelativeTimeSpanString(state.lastCheck).toString().replaceFirstChar { it.lowercase() }))
         }
         item {
-            Heading(stringResource(R.string.reading))
-            ConversationsRow(ListItemDefaults.segmentedShapes(0, 1), state, vm)
-        }
-        item {
-            Heading(stringResource(R.string.pictures))
-            PicturesRow(ListItemDefaults.segmentedShapes(0, 2), state, vm)
-            Gap { LogosRow(ListItemDefaults.segmentedShapes(1, 2), state, vm) }
+            Heading(stringResource(R.string.display))
+            ConversationsRow(ListItemDefaults.segmentedShapes(0, 3), state, vm)
+            Gap { PicturesRow(ListItemDefaults.segmentedShapes(1, 3), state, vm) }
+            Gap { LogosRow(ListItemDefaults.segmentedShapes(2, 3), state, vm) }
         }
         item {
             Heading(stringResource(R.string.account))

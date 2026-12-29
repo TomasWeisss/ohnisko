@@ -221,10 +221,9 @@
     <string name="share">Share</string>
     <string name="not_checked">New mail not checked yet</string>
     <string name="last_checked">New mail last checked %s</string>
-    <string name="reading">Reading</string>
+    <string name="display">Display</string>
     <string name="conversations">Conversations (experimental)</string>
     <string name="conversations_about">Shows a mail together with its answers, and hides copies of earlier mails behind •••. It goes by the subject and the people, so it can be wrong.</string>
-    <string name="pictures">Pictures</string>
     <string name="all_pictures">Always show pictures</string>
     <string name="all_pictures_on">In all mail except spam. Senders can see your IP address and when you open their mail.</string>
     <string name="all_pictures_off">Off: only from senders you allow with “Show pictures” in their mail.</string>

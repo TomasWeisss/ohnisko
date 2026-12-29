@@ -188,7 +188,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onLabe
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                     state.folders.forEachIndexed { i, folder ->
                         // Sets the trash and spam apart from the rest.
-                        if (folder.isJunk && i > 0 && !state.folders[i - 1].isJunk) Spacer(Modifier.height(12.dp))
+                        if (folder.isJunk && i > 0 && !state.folders[i - 1].isJunk) Spacer(Modifier.height(20.dp))
                         val selected = folder.id == state.folder?.id
                         DrawerItem(
                             folder.name, folder.icon(selected), selected, Modifier.padding(start = 16.dp * folder.level.coerceIn(0, 4)),
@@ -200,9 +200,9 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onLabe
                             scope.launch { drawer.close() }
                         }
                     }
-                    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            stringResource(R.string.labels), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            stringResource(R.string.labels), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f).semantics { heading() },
                         )
                         SmallIcon(R.drawable.ic_edit_outline, stringResource(R.string.manage_labels)) {

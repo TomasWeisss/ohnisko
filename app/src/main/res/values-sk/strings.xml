@@ -241,10 +241,9 @@
     <string name="share">Zdieľať</string>
     <string name="not_checked">Nová pošta zatiaľ nebola skontrolovaná</string>
     <string name="last_checked">Nová pošta naposledy skontrolovaná %s</string>
-    <string name="reading">Čítanie</string>
+    <string name="display">Zobrazenie</string>
     <string name="conversations">Konverzácie (experimentálne)</string>
     <string name="conversations_about">Zobrazí správu spolu s odpoveďami a kópie starších správ skryje za •••. Riadi sa predmetom a ľuďmi, takže sa môže pomýliť.</string>
-    <string name="pictures">Obrázky</string>
     <string name="all_pictures">Vždy zobrazovať obrázky</string>
     <string name="all_pictures_on">Vo všetkých správach okrem spamu. Odosielatelia uvidia vašu IP adresu a kedy ste správu otvorili.</string>
     <string name="all_pictures_off">Vypnuté: iba od odosielateľov, ktorým to povolíte v správe tlačidlom „Zobraziť obrázky“.</string>

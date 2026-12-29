@@ -23,7 +23,7 @@ Not made by, connected to or approved by Centrum or Economia.
 - Invitations show their date and place, and *Add to calendar* opens the calendar app with them filled in. They can't be accepted or declined yet.
 - Deleting means moving to the trash. Only *Empty trash* deletes for good, and it asks first.
 - The pencil next to the labels in the menu adds, renames, recolours, sorts and deletes them, for Centrum's website and app too. The label button of a mail can also make a new one. Deleting a label keeps its mail.
-- Drafts stay on this phone, at the top of the drafts folder, because Centrum would store a new copy with every change. Signing out deletes them.
+- Drafts are saved on this phone first, and go to Centrum when you close them or leave the app. Until then they are marked at the top of the drafts folder, and signing out deletes them. Centrum can't change a draft, so each time a new copy replaces the old one, which goes to the trash. A draft with more than 5 MB of files stays on this phone. If you change a draft in two places at once, both versions stay.
 
 It uses an undocumented API of Centrum, see `Api.kt`, so it can break at any time.
 

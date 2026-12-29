@@ -25,6 +25,33 @@ class DraftTest {
         assertEquals(emptyList<String>() to "Jana No", takeAddresses("Jana No"))
     }
 
+    @Test fun findsItsOwnDraftsAgain() {
+        val draft = Draft(listOf(Recipient(jana), Recipient(petr, Kind.BCC)), "Oběd", "a  <b> & &lt;\n\n   c&#65; \n", "<br>\n____ Original<br>\n<div>x</div>", references = listOf("<a@x>"))
+        val kept = Kept("1-2", null, 5, draft)
+        val out = eml(me, draft, draftId = draftId(kept.id, kept.version)).decodeToString()
+        val head = out.substringBefore("\r\n\r\n")
+        assertEquals(draftId("1-2", kept.version), messageId(head))
+        assertEquals(listOf(petr), bcc(head))
+        assertEquals(draft.references, references(head).dropLast(1))
+        assertEquals(draft.text to draft.quote, splitOwn(head, draft.html()))
+        assertEquals(draft.text to draft.quote, splitOwn(head, draft.html().replace("<br>\n", "<br />\r\n")).let { it?.first to it?.second?.replace("<br />\r\n", "<br>\n") })
+        assertEquals(null, splitOwn(head, "<div>a <b>b</b></div>"))
+        assertEquals(null, splitOwn("Message-ID: <a@centrum.cz>", draft.html()))
+    }
+
+    @Test fun knowsWhetherADraftChanged() {
+        val draft = Draft(listOf(Recipient(jana)), "Oběd", "a", files = listOf(Enclosed("a.txt", "text/plain", byteArrayOf(1))))
+        val upload = Upload("x", Upload.State.STARTED)
+        val before = Kept("1", "7", 5, draft, upload)
+        val back = kept(JSONObject(before.toJson().toString()))
+        assertEquals(before.version, back.version)
+        assertEquals(upload, back.upload)
+        assertEquals("7", back.original)
+        assertEquals(before.version, Kept("1", null, 6, draft).version)
+        assertFalse(before.version == Kept("1", "7", 5, draft.copy(text = "b")).version)
+        assertEquals(null, kept(JSONObject(Kept("1", null, 5, draft).toJson().toString())).upload)
+    }
+
     @Test fun findsBcc() {
         val head = "To: jana@example.com\nBcc: \"x@y.cz\" <Petr@example.com>,\n =?UTF-8?B?SmFuYQ==?= <a@b.cz>, a@b.cz\nSubject: Bcc: no@example.com"
         assertEquals(listOf(petr, Person("", "a@b.cz")), bcc(head))

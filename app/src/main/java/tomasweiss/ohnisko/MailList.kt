@@ -310,14 +310,17 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onLabe
                             vm.continueDraft(kept)
                         }
                     }
-                    if (state.mails.isEmpty() && drafts.isEmpty() && !state.loading) item {
+                    // Only the newer version on this phone.
+                    val replaced = drafts.mapNotNull { it.original }
+                    val mails = if (replaced.isEmpty()) state.mails else state.mails.filter { it.id !in replaced }
+                    if (mails.isEmpty() && drafts.isEmpty() && !state.loading) item {
                         Text(
                             stringResource(if (state.search.isEmpty()) R.string.nothing_here else R.string.nothing_found),
                             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(64.dp),
                         )
                     }
-                    items(state.mails, key = { it.id }) { mail ->
+                    items(mails, key = { it.id }) { mail ->
                         MailRow(
                             mail, toMe = state.folderOf(mail)?.system !in setOf(SENT, DRAFTS), Modifier.animateItem(), labels = state.labelsOf(mail),
                             logos = if (state.showsLogo(mail)) vm.logos else null,

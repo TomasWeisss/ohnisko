@@ -184,7 +184,7 @@ class Settings(context: Context) {
         dropLessons()
     }
 
-    /** Mail that isn't sent yet, newest first. */
+    /** Mail that isn't sent yet and that Centrum may not have, newest first. */
     @get:Synchronized
     val drafts: List<Kept>
         get() = draftsFolder.listFiles().orEmpty().filter { it.extension == "json" }
@@ -197,7 +197,14 @@ class Settings(context: Context) {
     }
 
     @Synchronized
-    fun deleteDraft(id: String) { File(draftsFolder, "$id.json").delete() }
+    fun draft(id: String): Kept? = read(File(draftsFolder, "$id.json"))?.let { runCatching { kept(it) }.getOrNull() }
+
+    /** Stores what [change] makes of the draft, or deletes it if that is null. Returns what there was before, and does nothing without it. */
+    @Synchronized
+    fun changeDraft(id: String, change: (Kept) -> Kept?): Kept? = draft(id)?.also { old ->
+        val new = change(old)
+        if (new == null) File(draftsFolder, "$id.json").delete() else if (new !== old) saveDraft(new)
+    }
 
     private fun read(file: File) = runCatching { JSONObject(file.readText()) }.getOrNull()
 

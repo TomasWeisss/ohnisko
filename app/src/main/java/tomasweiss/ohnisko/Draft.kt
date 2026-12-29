@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Base64
 import java.util.Calendar
@@ -29,19 +30,35 @@ data class Draft(
     val references: List<String> = emptyList(),
 )
 
-/** A [draft] on this phone. [original] is the mail in Centrum's drafts folder that it continues. */
-class Kept(val id: String, val original: String?, val time: Long, val draft: Draft) {
+/** The last try to store a [version] of a draft at Centrum. */
+data class Upload(val version: String, val state: State) {
+    /** [STARTED] if nobody knows yet whether it arrived, and [LOST] if Centrum took it but it can't be found there. */
+    enum class State { STARTED, STORED, LOST }
+}
+
+/** A [draft] on this phone, until Centrum has it. [original] is the mail in Centrum's drafts folder that it replaces. */
+class Kept(val id: String, val original: String?, val time: Long, val draft: Draft, val upload: Upload? = null) {
+    /** Another one after each change. */
+    val version by lazy {
+        MessageDigest.getInstance("SHA-256").digest(draft.toJson().toString().toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    fun with(original: String? = this.original, upload: Upload? = this.upload) = Kept(id, original, time, draft, upload)
+
     /** To show it in the list of mails. */
     val mail get() = Mail(
         id, Person("", ""), draft.recipients.map { it.person }, draft.subject, draft.text.trim().replace('\n', ' ').take(200),
         time, seen = true, answered = false, attachments = draft.files.isNotEmpty(),
     )
 
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("original", original).put("time", time)
-        .put("subject", draft.subject).put("text", draft.text).put("quote", draft.quote).put("references", JSONArray(draft.references))
-        .put("recipients", JSONArray(draft.recipients.map { JSONObject().put("name", it.person.name).put("email", it.person.email).put("kind", it.kind.name) }))
-        .put("files", JSONArray(draft.files.map { JSONObject().put("name", it.name).put("type", it.type).put("data", Base64.getEncoder().encodeToString(it.data)) }))
+    fun toJson(): JSONObject = draft.toJson().put("id", id).put("original", original).put("time", time)
+        .put("upload", upload?.let { JSONObject().put("version", it.version).put("state", it.state.name) })
 }
+
+private fun Draft.toJson() = JSONObject()
+    .put("subject", subject).put("text", text).put("quote", quote).put("references", JSONArray(references))
+    .put("recipients", JSONArray(recipients.map { JSONObject().put("name", it.person.name).put("email", it.person.email).put("kind", it.kind.name) }))
+    .put("files", JSONArray(files.map { JSONObject().put("name", it.name).put("type", it.type).put("data", Base64.getEncoder().encodeToString(it.data)) }))
 
 fun kept(o: JSONObject) = Kept(
     o.getString("id"), if (o.isNull("original")) null else o.getString("original"), o.getLong("time"),
@@ -51,7 +68,15 @@ fun kept(o: JSONObject) = Kept(
         o.optJSONArray("files").objects().map { Enclosed(it.getString("name"), it.getString("type"), Base64.getDecoder().decode(it.getString("data"))) },
         o.optJSONArray("references").let { a -> (0 until (a?.length() ?: 0)).map { a!!.getString(it) } },
     ),
+    o.optJSONObject("upload")?.let { Upload(it.getString("version"), Upload.State.valueOf(it.getString("state"))) },
 )
+
+/** The Message-ID of a [version] of the draft with this [id] at Centrum. It is the only way to find it there again. */
+internal fun draftId(id: String, version: String) = "<$id.$version@ohnisko.draft>"
+private val DRAFT_ID = Regex("<[^<>@\\s]+@ohnisko\\.draft>")
+
+internal fun messageId(head: String) =
+    headerLines(head).firstOrNull { it.startsWith("Message-ID:", ignoreCase = true) }?.substringAfter(':')?.trim().orEmpty()
 
 // Only plain characters, so an address can never add headers to the mail.
 private const val LOCAL = "[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+"
@@ -124,6 +149,16 @@ private fun textHtml(text: String) = escape(text).replace("\r\n", "\n").replace(
 
 internal fun Draft.html() = "<div>${textHtml(text)}</div>$quote"
 
+/** The text and the quote of a draft that this app wrote, exactly as they were. Null if it may be from another app. */
+internal fun splitOwn(head: String, html: String): Pair<String, String>? {
+    if (!DRAFT_ID.matches(messageId(head))) return null
+    val rest = html.trimStart()
+    val end = rest.indexOf("</div>")
+    if (!rest.startsWith("<div>") || end < 0) return null
+    val text = rest.substring(5, end).replace(Regex("<br ?/?>(\r?\n)?"), "\n")
+    return if ('<' in text) null else unescape(text) to rest.drop(end + 6)
+}
+
 /** The text and the quote of a draft from another app. */
 internal fun splitQuote(html: String): Pair<String, String> {
     val at = html.indexOf("<blockquote", ignoreCase = true)
@@ -135,17 +170,17 @@ internal fun bcc(head: String): List<Person> = headerLines(head).filter { it.sta
     // A name can look like an address too.
     .flatMap { ADDRESS.findAll(it.substringAfter(':').replace(Regex("\"[^\"]*\""), " ")) }.map { Person("", it.value.lowercase()) }.distinct()
 
-/** The whole mail in the format that mail servers use. Leaves out who gets a Bcc, or everyone would see them. */
-internal fun eml(from: Person, draft: Draft, now: Date = Date()): ByteArray {
+/** The whole mail in the format that mail servers use. Leaves out who gets a Bcc, or everyone would see them. Only a draft, which has a [draftId], keeps them. */
+internal fun eml(from: Person, draft: Draft, now: Date = Date(), draftId: String? = null): ByteArray {
     val line = "=_${UUID.randomUUID()}"
     fun list(kind: Kind) = draft.recipients.filter { it.kind == kind }.joinToString(",\r\n ") { address(it.person) }
     val out = java.io.ByteArrayOutputStream()
     fun put(text: String) = out.write((text + "\r\n").toByteArray())
     put("From: ${address(from)}")
-    for (kind in listOf(Kind.TO, Kind.CC)) list(kind).let { if (it.isNotEmpty()) put("${kind.header}: $it") }
+    for (kind in if (draftId == null) listOf(Kind.TO, Kind.CC) else Kind.entries) list(kind).let { if (it.isNotEmpty()) put("${kind.header}: $it") }
     put("Subject: ${if (PLAIN.matches(draft.subject) && "=?" !in draft.subject) draft.subject else encoded(draft.subject)}")
     put("Date: ${SimpleDateFormat("EEE, d MMM yyyy HH:mm:ss Z", Locale.US).format(now)}")
-    put("Message-ID: <${UUID.randomUUID()}@${from.email.substringAfter('@')}>")
+    put("Message-ID: ${draftId ?: "<${UUID.randomUUID()}@${from.email.substringAfter('@')}>"}")
     // Without them, other mail programs may not show the answer with the rest of the conversation.
     if (draft.references.isNotEmpty()) put("In-Reply-To: ${draft.references.last()}\r\nReferences: ${draft.references.joinToString("\r\n ")}")
     put("MIME-Version: 1.0")

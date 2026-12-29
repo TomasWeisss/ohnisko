@@ -234,9 +234,15 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         private set
     /** The [Kept.id]s on their way out. They stay stored until Centrum has them, but aren't shown as drafts. */
     private val sending = mutableSetOf<String>()
+    /** The [Kept.id]s that are being stored on this phone. */
+    private val keeping = mutableSetOf<String>()
+    /** Drafts go to Centrum one after another, or two versions could stay there. */
+    private val syncing = Mutex()
+    /** The Message-IDs of the mails in Centrum's drafts folder, by [Mail.id]. */
+    private val draftIds = mutableMapOf<String, String>()
     /** Not tied to the screen, so closing the app doesn't stop them. */
     private val deliveries = (app as App).scope.let { it + SupervisorJob(it.coroutineContext.job) }
-    /** The drafts on this phone. */
+    /** The drafts on this phone, which Centrum doesn't have yet. */
     var drafts by mutableStateOf(emptyList<Kept>())
         private set
     /** The draft that was just discarded, until it's too late to undo. */
@@ -257,6 +263,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         // Before any mail opens, because pictures depend on it.
         showFilter()
         attempt { showDrafts() }
+        syncDrafts()
         CheckService.schedule(app)
         started = System.currentTimeMillis()
         restore()
@@ -271,6 +278,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         val last = _state.value.lastCheck
         if (last == 0L || System.currentTimeMillis() - maxOf(last, started) < 60_000) return
         refresh()
+        syncDrafts()
         check()
     }
 
@@ -592,12 +600,13 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             val head = async { api.head(mail.id) }
             api.body(mail.id) to head.await()
         }
-        val (text, quote) = if (body.html) splitQuote(body.text) else body.text to ""
+        val own = if (body.html) splitOwn(head, body.text) else null
+        val (text, quote) = own ?: if (body.html) splitQuote(body.text) else body.text to ""
         Draft(
             recipients = mail.to.map { Recipient(it) } + body.cc.map { Recipient(it, Kind.CC) } + (body.bcc + bcc(head)).distinctBy { it.email }.map { Recipient(it, Kind.BCC) },
             subject = mail.subject,
             // ponytail: drafts from other apps lose bold and the like, keep the HTML if this app ever gets formatting
-            text = if (body.html) Html.fromHtml(text, Html.FROM_HTML_MODE_COMPACT).toString().replace('\u00a0', ' ').trimEnd() else text,
+            text = if (body.html && own == null) Html.fromHtml(text, Html.FROM_HTML_MODE_COMPACT).toString().replace('\u00a0', ' ').trimEnd() else text,
             quote = quote,
             files = files(mail, body),
             // The last one is the draft's own.
@@ -678,9 +687,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (outgoing === out) outgoing = null
                 api.send(me(), now.draft)
                 sent = true
-                removeDraft(now.id)
                 _state.update { it.copy(message = text(R.string.sent)) }
-                now.original?.let { quietly { trash(it) } }
+                quietly { drop(now) }
                 if (_state.value.folder?.system in setOf(SENT, DRAFTS)) refresh()
             } catch (e: Exception) {
                 if (outgoing === out) outgoing = null
@@ -718,28 +726,30 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         if (now.ready) finishTyping()
         preparing?.cancel()
         writing = null
-        if (now.ready && now.draft != now.saved) attempt {
-            keep(now)
-            if (now.draft != Draft()) _state.update { it.copy(message = text(R.string.saved_to_drafts)) }
+        if (now.ready) attempt {
+            if (now.draft != now.saved) {
+                keep(now)
+                if (now.draft != Draft()) _state.update { it.copy(message = text(R.string.saved_to_drafts)) }
+            }
+            syncDrafts()
         }
     }
 
-    /** In case Android ends the app in the background. */
+    /** In case Android ends the app in the background, or the user goes on writing somewhere else. */
     fun keepDraft() {
         val now = writing?.takeIf { it.ready } ?: return
-        if (now.draft != now.saved) attempt { keep(now) }
+        if (now.draft != now.saved) attempt {
+            keep(now)
+            syncDrafts()
+        }
     }
 
     fun discardDraft() {
         val now = writing?.takeIf { it.ready } ?: return
         writing = null
         attempt {
-            removeDraft(now.id)
             if (now.draft != Draft()) discarded = Kept(now.id, null, System.currentTimeMillis(), now.draft)
-            now.original?.let {
-                trash(it)
-                refresh()
-            }
+            if (drop(now) && _state.value.folder?.system == DRAFTS) refresh()
         }
     }
 
@@ -758,20 +768,91 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private suspend fun keep(now: Writing) {
         val draft = now.draft
         val session = settings.session
-        if (draft == Draft()) return removeDraft(now.id)
-        withContext(Dispatchers.IO) { settings.during(session) { settings.saveDraft(Kept(now.id, now.original, System.currentTimeMillis(), draft)) } }
+        keeping += now.id
+        try {
+            if (draft == Draft()) drop(now) else withContext(Dispatchers.IO) {
+                settings.during(session) {
+                    val time = System.currentTimeMillis()
+                    settings.changeDraft(now.id) { Kept(now.id, it.original, time, draft, it.upload) } ?: settings.saveDraft(Kept(now.id, now.original, time, draft))
+                }
+            }
+        } finally {
+            keeping -= now.id
+        }
         now.saved = draft
         showDrafts()
     }
 
-    private suspend fun removeDraft(id: String) {
-        withContext(Dispatchers.IO) { settings.deleteDraft(id) }
+    /** Deletes a draft from this phone, and moves what Centrum has of it to the trash. Returns whether there was anything. */
+    private suspend fun drop(now: Writing): Boolean {
+        val old = withContext(Dispatchers.IO) { settings.changeDraft(now.id) { null } }
+        showDrafts()
+        val original = if (old == null) now.original else old.original
+        original?.let { trash(it) }
+        // After an upload that is still running, which takes back its own copy.
+        val lost = old?.upload?.takeIf { it.state == Upload.State.STARTED }?.let { last -> syncing.withLock { stored(now.id, last.version) } }
+        lost?.let { trash(it.id) }
+        return original != null || lost != null
+    }
+
+    /** Moves the drafts on this phone to Centrum. Errors stay quiet, because the drafts are still here and the next call tries again. */
+    private fun syncDrafts() = deliveries.launch {
+        syncing.withLock {
+            withContext(Dispatchers.IO) { settings.drafts }.forEach { quietly { sync(it.id) } }
+        }
+    }
+
+    private suspend fun sync(id: String) {
+        val session = settings.session
+        suspend fun change(work: (Kept) -> Kept?) = withContext(Dispatchers.IO) { settings.during(session) { settings.changeDraft(id, work) } }
+        // Also takes what was uploaded back out, if the draft was sent or discarded meanwhile.
+        suspend fun arrived(version: String, mail: Mail) {
+            val old = change { it.with(mail.id, Upload(version, Upload.State.STORED)) } ?: return trash(mail.id)
+            _state.update { s ->
+                if (s.folder?.system != DRAFTS || s.search.isNotEmpty()) s
+                else s.copy(mails = listOf(mail) + s.mails.filter { it.id != mail.id && it.id != old.original })
+            }
+            showDrafts()
+            // Only now that the new one is safe. If it was changed elsewhere, that version has another id and stays.
+            if (old.original != mail.id) old.original?.let { quietly { trash(it) } }
+        }
+
+        if (id in sending) return
+        var kept = withContext(Dispatchers.IO) { settings.draft(id) } ?: return
+        kept.upload?.takeIf { it.state == Upload.State.STARTED }?.let { last ->
+            arrived(last.version, stored(id, last.version) ?: return@let)
+            kept = withContext(Dispatchers.IO) { settings.draft(id) } ?: return
+        }
+        val version = withContext(Dispatchers.Default) { kept.version }
+        if (kept.upload?.version != version || kept.upload?.state == Upload.State.STARTED) {
+            // Every change uploads all files again.
+            if (id in sending || kept.draft.files.sumOf { it.data.size } > MAX_SYNCED) return
+            change { it.with(upload = Upload(version, Upload.State.STARTED)) } ?: return
+            api.saveDraft(me(), kept.draft, draftId(id, version))
+            val mail = stored(id, version)
+            // Trying again would add another copy each time.
+            if (mail == null) change { it.with(upload = Upload(version, Upload.State.LOST)) } else arrived(version, mail)
+        }
+        // Centrum has it now, so this phone doesn't need it, unless it is still being written.
+        if (writing?.id == id || id in sending || id in keeping) return
+        change { if (it.upload == Upload(it.version, Upload.State.STORED)) null else it }
         showDrafts()
     }
 
+    /** Looks for a version of a draft in Centrum's drafts folder. */
+    private suspend fun stored(id: String, version: String): Mail? {
+        val wanted = draftId(id, version)
+        val folder = folder(DRAFTS)
+        // The newest first, so this is usually the first one.
+        return api.mails(folder.id).firstOrNull { mail -> draftIds.getOrPut(mail.id) { messageId(api.head(mail.id)) } == wanted }
+    }
+
+    private suspend fun folder(system: String) =
+        _state.value.folders.ifEmpty { api.folders() }.firstOrNull { it.system == system } ?: throw Problem(R.string.no_folder, system)
+
     private suspend fun showDrafts() { drafts = withContext(Dispatchers.IO) { settings.drafts }.filter { it.id !in sending } }
 
-    private suspend fun trash(id: String) = api.move(listOf(id), (_state.value.folders.firstOrNull { it.system == TRASH } ?: throw Problem(R.string.no_folder, TRASH)).id)
+    private suspend fun trash(id: String) = api.move(listOf(id), folder(TRASH).id)
 
     /** Centrum's API doesn't know the user's name, but their last sent mail does. */
     private suspend fun me(): Person {
@@ -790,6 +871,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         writing = null
         people = emptyList()
         drafts = emptyList()
+        draftIds.clear()
         discarded = null
         name = ""
     }
@@ -1105,6 +1187,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun count(id: Int, number: Int) = app.resources.getQuantityString(id, number, number)
 
     private companion object {
+        /** Drafts with larger files stay on this phone. */
+        const val MAX_SYNCED = 5 * 1024 * 1024
         const val UNDO_TIME = 5_000
     }
 }

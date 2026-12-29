@@ -145,7 +145,7 @@ class Api(private val settings: Settings) {
     suspend fun send(from: Person, draft: Draft) {
         // For drafts Centrum reports errors that aren't true, so an error here doesn't prove that nothing was sent.
         val answer = try {
-            JSONObject(post(from, draft))
+            JSONObject(post("sendmail", from, draft))
         } catch (_: SocketTimeoutException) {
             throw Problem(R.string.send_unanswered)
         }
@@ -153,19 +153,23 @@ class Api(private val settings: Settings) {
     }
 
     /**
-     * There is also sendmail/emldraft. It stores the draft but still answers with an error and without an id, so every save
-     * would add another copy. That is why [Settings.drafts] keeps them.
+     * Puts a copy into the drafts folder, with [id] as its Message-ID. Centrum always answers with an error and never tells the id of
+     * the mail, and it ignores the draft_id that should replace an earlier copy (tested in December 2026).
      */
-    private suspend fun post(from: Person, draft: Draft): String {
+    suspend fun saveDraft(from: Person, draft: Draft, id: String) {
+        post("sendmail/emldraft", from, draft, id)
+    }
+
+    private suspend fun post(path: String, from: Person, draft: Draft, id: String? = null): String {
         val account = JSONObject(call("GET", "sendmail"))
         // Centrum wants a captcha here, which can't be shown in this app.
         if (account.optBoolean("locked") || account.optBoolean("spammer")) {
             throw Problem(R.string.send_robot)
         }
         val fields = mapOf("from" to from.email, "to" to draft.recipients.joinToString(",") { it.person.email }, "recaptcha_token" to "")
-        val body = withContext(Dispatchers.Default) { form(fields, eml(from, draft)) }
+        val body = withContext(Dispatchers.Default) { form(fields, eml(from, draft, draftId = id)) }
         return try {
-            call("POST", "sendmail", body, ::text)
+            call("POST", path, body, ::text)
         } catch (e: HttpError) {
             throw if (e.code == 413) Problem(R.string.mail_too_large) else e
         }

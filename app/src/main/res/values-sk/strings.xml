@@ -253,7 +253,7 @@
     <string name="account_about">Heslo je v telefóne uložené zašifrované.</string>
     <string name="sign_out">Odhlásiť sa</string>
     <string name="sign_out_title">Odhlásiť sa?</string>
-    <string name="sign_out_about">Odstránia sa tým aj vaše koncepty a to, čo sa filter v tomto telefóne naučil. Ostatná pošta zostane na Centre.</string>
+    <string name="sign_out_about">Odstráni sa tým aj to, čo sa filter v tomto telefóne naučil, a koncepty označené ako iba v tomto telefóne. Ostatná pošta zostane na Centre.</string>
 
     <!-- Suspects -->
     <string name="suspects_none">Nič v doručenej pošte nevyzerá ako spam.</string>

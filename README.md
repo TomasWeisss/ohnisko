@@ -1,6 +1,10 @@
 # Ohnisko
 
-An unofficial mail app for Centrum.cz, with a spam filter that runs on the phone. Not made by, connected to or approved by Centrum or Economia.
+An unofficial, community-made email app for Centrum.cz, with a spam filter of its own and other features that make mail nicer to use.
+
+Everything stays on your phone unless the app says otherwise.
+
+Not made by, connected to or approved by Centrum or Economia.
 
 - In Czech, Slovak and English. It follows the languages of the phone, and since Android 13 it can have its own in *Settings > Apps > Ohnisko > Language*. The names of folders come from Centrum.
 - Signing in to a new account starts a short setup. It offers to check the whole inbox for spam in the background, asks about logos, pictures and conversations, and ends at the suspected spam.

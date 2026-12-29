@@ -30,7 +30,7 @@
     <string name="next">Next</string>
     <string name="not_now">Not now</string>
     <string name="setup_spam">A spam filter of its own</string>
-    <string name="setup_spam_about">Centrum hasn\'t been able to fix its spam problem, so this app has its own filter. It can clean up your inbox automatically, and because it uses Centrum\'s own spam folder, that shows on all your devices.</string>
+    <string name="setup_spam_about">This app has its own filter, for when the default one isn\'t enough. It can clean up your inbox automatically, and because it uses Centrum\'s own spam folder, that shows on all your devices.</string>
     <string name="setup_check_about">We recommend checking your whole inbox now. This runs in the background while you finish the setup, and moves nothing. Afterwards you can see if it caught good mail by mistake or missed some spam.</string>
     <string name="setup_check">Check the whole inbox</string>
     <string name="setup_features">Choose what you like</string>

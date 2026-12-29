@@ -30,7 +30,7 @@
     <string name="next">Ďalej</string>
     <string name="not_now">Teraz nie</string>
     <string name="setup_spam">Vlastný filter spamu</string>
-    <string name="setup_spam_about">Centrum svoj problém so spamom zatiaľ nevyriešilo, a tak má táto aplikácia vlastný filter. Dokáže doručenú poštu čistiť automaticky, a pretože používa priamo priečinok so spamom na Centre, prejaví sa to na všetkých vašich zariadeniach.</string>
+    <string name="setup_spam_about">Táto aplikácia má vlastný filter pre prípady, keď ten predvolený nestačí. Dokáže doručenú poštu čistiť automaticky, a pretože používa priamo priečinok so spamom na Centre, prejaví sa to na všetkých vašich zariadeniach.</string>
     <string name="setup_check_about">Odporúčame teraz skontrolovať celú doručenú poštu. Pobeží to na pozadí, kým dokončíte nastavenie, a nič sa nepresunie. Potom uvidíte, či filter neoznačil niečo omylom alebo nejaký spam neprehliadol.</string>
     <string name="setup_check">Skontrolovať celú poštu</string>
     <string name="setup_features">Vyberte si, čo chcete</string>

@@ -28,7 +28,15 @@ android {
         (findProperty("idSuffix") as String?)?.let { applicationIdSuffix = it }
     }
 
-    // Set by the release workflow. Without it, assembleRelease makes an unsigned APK.
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        // Installs over a debug build and keeps its data. Debug builds are many times slower, because Android compiles nothing in them ahead.
+        signingConfig = signingConfigs.getByName("debug")
+    }
+
+    // Set by the release workflow.
     System.getenv("KEYSTORE_FILE")?.let { keystore ->
         val password = System.getenv("KEYSTORE_PASSWORD")
         signingConfigs.create("release") {
@@ -58,6 +66,10 @@ android {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("stability.conf"))
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.material3:material3")
@@ -66,6 +78,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.webkit:webkit:1.18.0")
 
     testImplementation("junit:junit:4.13.2")
     // Android's own org.json is only a stub in unit tests.

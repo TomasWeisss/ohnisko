@@ -1,0 +1,3 @@
+# Android compiles all of this ahead. The libraries bring lists of their own.
+HSPLdev/centrumum/**;->**(**)**
+Ldev/centrumum/**;

@@ -14,7 +14,7 @@
     <string name="suspected_spam">Možný spam</string>
     <string name="mark_read">Označit jako přečtené</string>
     <string name="mark_unread">Označit jako nepřečtené</string>
-    <string name="mark_spam">Označit jako spam</string>
+    <string name="move_to_spam">Přesunout do spamu</string>
     <string name="not_spam">Není spam</string>
     <string name="move_to_trash">Přesunout do koše</string>
     <string name="to">Komu</string>
@@ -130,11 +130,11 @@
         <item quantity="many">Do koše přesunuto %d zprávy</item>
         <item quantity="other">Do koše přesunuto %d zpráv</item>
     </plurals>
-    <plurals name="marked_as_spam">
-        <item quantity="one">Označeno jako spam</item>
-        <item quantity="few">Jako spam označeny %d zprávy</item>
-        <item quantity="many">Jako spam označeno %d zprávy</item>
-        <item quantity="other">Jako spam označeno %d zpráv</item>
+    <plurals name="moved_to_spam">
+        <item quantity="one">Přesunuto do spamu</item>
+        <item quantity="few">Do spamu přesunuty %d zprávy</item>
+        <item quantity="many">Do spamu přesunuto %d zprávy</item>
+        <item quantity="other">Do spamu přesunuto %d zpráv</item>
     </plurals>
     <plurals name="moved_to_inbox">
         <item quantity="one">Přesunuto do doručené pošty</item>
@@ -207,7 +207,6 @@
         <item quantity="other">Přesunout %d zpráv do spamu?</item>
     </plurals>
     <string name="move_to_spam_about">Filtr se z nich naučí. Vrátit je můžete po jedné ve složce se spamem.</string>
-    <string name="move_to_spam">Přesunout do spamu</string>
 
     <!-- Why something is spam -->
     <string name="spam_sender">Tento odesílatel už spam poslal</string>

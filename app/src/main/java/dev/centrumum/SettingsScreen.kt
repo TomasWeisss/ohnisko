@@ -205,7 +205,7 @@ private fun CaughtRow(caught: Caught, vm: MailViewModel, onOpen: (Mail, Origin) 
         MailRow(caught.mail, note = stringResource(caught.reason.why.text, *caught.reason.details.toTypedArray())) { onOpen(caught.mail, it) }
         Row(Modifier.padding(start = 60.dp)) {
             TextButton(onClick = { vm.notSpam(listOf(caught.mail), moved = false) }) { Text(stringResource(R.string.not_spam)) }
-            TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text(stringResource(R.string.mark_spam)) }
+            TextButton(onClick = { vm.spam(listOf(caught.mail)) }) { Text(stringResource(R.string.move_to_spam)) }
         }
     }
 }

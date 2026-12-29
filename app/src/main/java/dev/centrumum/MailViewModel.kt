@@ -691,7 +691,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             settings.learn(mails, spam = true)
             settings.updateCaught { list -> list.filter { c -> mails.none(c.mail::isSame) } }
         }
-        gone(mails, count(R.plurals.marked_as_spam, mails.size))
+        gone(mails, count(R.plurals.moved_to_spam, mails.size))
         // Finds more of the same kind right away.
         check()
     }

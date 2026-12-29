@@ -373,7 +373,7 @@ private fun SelectionBar(chosen: List<Mail>, state: MailState, vm: MailViewModel
             LabelButton(chosen, state, vm)
             // The user's own mail must not teach the filter.
             if (systems.all { it == SPAM }) TextButton(onClick = { act { vm.notSpam(it, moved = true) } }) { Text(stringResource(R.string.not_spam)) }
-            else if (SENT !in systems && SPAM !in systems) SmallIcon(R.drawable.ic_spam_outline, stringResource(R.string.mark_spam)) { act { vm.spam(it) } }
+            else if (SENT !in systems && SPAM !in systems) SmallIcon(R.drawable.ic_spam_outline, stringResource(R.string.move_to_spam)) { act { vm.spam(it) } }
             if (TRASH !in systems) SmallIcon(R.drawable.ic_delete_outline, stringResource(R.string.move_to_trash)) { act { vm.delete(it) } }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),

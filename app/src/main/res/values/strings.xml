@@ -14,7 +14,7 @@
     <string name="suspected_spam">Suspected spam</string>
     <string name="mark_read">Mark as read</string>
     <string name="mark_unread">Mark as unread</string>
-    <string name="mark_spam">Mark as spam</string>
+    <string name="move_to_spam">Move to spam</string>
     <string name="not_spam">Not spam</string>
     <string name="move_to_trash">Move to trash</string>
     <string name="to">To</string>
@@ -122,9 +122,9 @@
         <item quantity="one">Moved to trash</item>
         <item quantity="other">Moved %d to trash</item>
     </plurals>
-    <plurals name="marked_as_spam">
-        <item quantity="one">Marked as spam</item>
-        <item quantity="other">Marked %d as spam</item>
+    <plurals name="moved_to_spam">
+        <item quantity="one">Moved to spam</item>
+        <item quantity="other">Moved %d to spam</item>
     </plurals>
     <plurals name="moved_to_inbox">
         <item quantity="one">Moved to the inbox</item>
@@ -187,7 +187,6 @@
         <item quantity="other">Move %d mails to spam?</item>
     </plurals>
     <string name="move_to_spam_about">The filter learns from them. You can undo it in the spam folder one by one.</string>
-    <string name="move_to_spam">Move to spam</string>
 
     <!-- Why something is spam -->
     <string name="spam_sender">This sender sent spam before</string>

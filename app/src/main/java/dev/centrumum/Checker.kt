@@ -194,7 +194,7 @@ class Checker(private val context: Context, private val api: Api, private val se
             NotificationChannel(SUSPECT_CHANNEL, context.getString(R.string.suspected_spam), NotificationManager.IMPORTANCE_MIN),
         ))
         val notification = Notification.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_mail)
+            .setSmallIcon(R.drawable.ic_logo)
             .setContentTitle(if (mail.key in settings.doubted) context.getString(R.string.doubted_from, mail.from.label) else mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
             .setContentText(mail.subject.ifBlank { context.getString(R.string.no_subject) })
             .setStyle(Notification.BigTextStyle().bigText(listOf(mail.subject, preview).filter { it.isNotBlank() }.joinToString("\n")))
@@ -213,7 +213,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         notifications.notify(
             0,
-            Notification.Builder(context, MAIL_CHANNEL).setSmallIcon(R.drawable.ic_mail).setContentTitle(context.getString(R.string.sign_in_again))
+            Notification.Builder(context, MAIL_CHANNEL).setSmallIcon(R.drawable.ic_logo).setContentTitle(context.getString(R.string.sign_in_again))
                 .setContentText(context.getString(R.string.sign_in_again_about))
                 .setAutoCancel(true).setContentIntent(open).build(),
         )

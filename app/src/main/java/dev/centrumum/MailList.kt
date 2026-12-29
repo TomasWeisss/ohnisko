@@ -99,6 +99,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -419,8 +420,8 @@ private fun Folder.icon(filled: Boolean) = when (system) {
 private fun ColumnScope.DrawerHeader(state: MailState, onSettings: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.padding(start = 28.dp, end = 16.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(ORANGE), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_mail), contentDescription = null, tint = Color.White)
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colorResource(R.color.launcher_background)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_logo), contentDescription = null, tint = ORANGE)
         }
         Column(Modifier.weight(1f)) {
             Text("Centrumum", style = MaterialTheme.typography.titleMedium)

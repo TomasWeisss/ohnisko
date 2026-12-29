@@ -210,7 +210,7 @@ private fun SignIn(state: MailState, onSignIn: (String, String) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_mail), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+        Icon(painterResource(R.drawable.ic_logo), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
         Text("Centrumum", style = MaterialTheme.typography.headlineLarge)
         Text(
             stringResource(R.string.sign_in_about),

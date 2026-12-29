@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** The orange of Centrum's own app. */
 val ORANGE = Color(0xFFEF6600)
 
 // Made from ORANGE by Google's material-color-utilities, in the Tonal Spot style, but with the greys of its

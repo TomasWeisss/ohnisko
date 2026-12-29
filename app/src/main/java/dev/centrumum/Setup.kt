@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 
 /** What the app is, before the first sign-in. */
 @Composable
-fun Welcome(onNext: () -> Unit) = Step(R.drawable.ic_mail, stringResource(R.string.welcome), buttons = {
+fun Welcome(onNext: () -> Unit) = Step(R.drawable.ic_logo, stringResource(R.string.welcome), buttons = {
     NextButton(stringResource(R.string.get_started), onNext)
 }) { About(stringResource(R.string.welcome_about)) }
 

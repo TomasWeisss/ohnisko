@@ -1,18 +1,11 @@
 package dev.centrumum
 
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.CalendarContract
 import android.text.format.DateUtils
-import android.view.ViewGroup
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateContentSize
@@ -54,10 +47,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,7 +77,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import java.io.ByteArrayInputStream
 import java.util.Formatter
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -91,6 +85,18 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
+    val sheets = LocalSheets.current
+    DisposableEffect(sheets) { onDispose { sheets?.drop() } }
+    var prepared by remember { mutableStateOf<MailBody?>(null) }
+    // It loads while the page still comes in, but shows only after that, or the page would stutter.
+    val body = prepared?.takeIf { it === state.body && LocalSettled.current }
+    val several = state.conversations && (state.thread.size > 1 || state.body?.quote != null)
+    // A comment and the mail below it only scroll together there, and so do the mail and its files.
+    val scrolls = state.body != null && (several || !state.body.forwarded?.comment.isNullOrEmpty() || state.body.attachments.isNotEmpty())
+    LaunchedEffect(state.body) {
+        state.body?.let { sheets?.prepare(it.first, state.showsPictures(mail), whole = scrolls) }
+        prepared = state.body
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -111,30 +117,33 @@ fun Reader(mail: Mail, state: MailState, vm: MailViewModel) {
         bottomBar = {
             // The newest mail of a conversation, whichever was opened.
             val last = state.thread.lastOrNull() ?: mail
-            if (state.body != null && !state.isSpam(mail)) Answers(last, if (last.id == mail.id) state.body else state.newest, state, vm)
+            if (body != null && !state.isSpam(mail)) Answers(last, if (last.id == mail.id) body else state.newest, state, vm)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            // The first WebView takes long to start.
-            val body = state.body.takeIf { LocalSettled.current }
-            val several = state.conversations && (state.thread.size > 1 || body?.quote != null)
-            // A comment and the mail below it only scroll together there, and so do the mail and its files.
-            if (body != null && (several || !body.forwarded?.comment.isNullOrEmpty() || body.attachments.isNotEmpty())) return@Column Conversation(mail, body, state, vm)
+            if (body != null && scrolls) return@Column Conversation(mail, body, state, vm)
             val (pictures, setPictures) = pictures(mail, body, state, vm)
             if (state.conversations) Subject(title(mail.subject, several = false))
-            Header(mail, state.body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null)
+            Header(mail, body, state, vm, onHidePictures = if (pictures == true) ({ setPictures(false) }) else null)
             Box(Modifier.fillMaxSize()) {
                 if (body != null) Column {
                     // Spam would love to be in the calendar.
                     state.event?.takeIf { !state.isSuspect(mail) }?.let { Invitation(it, mail.subject) }
                     if (pictures == false) ShowPictures(state.isSuspect(mail)) { setPictures(true) }
                     body.forwarded?.let { ForwardedFrom(it) }
-                    MailPage(body.forwarded?.let { body.copy(text = it.text) } ?: body, pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
+                    MailPage(body.first, pictures ?: state.showsPictures(mail), state.isSuspect(mail), Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).uncovers(MaterialTheme.colorScheme.background))
                 }
                 NoText(body == null, state.bodyError) { vm.open(mail) }
             }
         }
     }
+}
+
+/** What the first [MailPage] shows of a mail. */
+private val MailBody.first get() = when {
+    forwarded != null -> copy(text = forwarded.comment.ifEmpty { forwarded.text })
+    quote != null -> copy(text = text.take(quote))
+    else -> this
 }
 
 /** Whether [mail] shows its pictures, or null if there is nothing to choose, and what changes it. */
@@ -210,17 +219,17 @@ private fun Unfolded(mail: Mail, body: MailBody, opened: Boolean, state: MailSta
     // See Conversation.
     var commented by remember { mutableStateOf(forwarded?.comment.isNullOrEmpty()) }
     var written by remember { mutableStateOf(false) }
-    val shown = remember(body, quote) { if (forwarded != null) body.copy(text = forwarded.text) else if (quote || body.quote == null) body else body.copy(text = body.text.take(body.quote)) }
+    val shown = remember(body, quote) { if (forwarded != null) body.copy(text = forwarded.text) else if (quote) body else body.first }
     if (forwarded != null) {
         if (forwarded.comment.isNotEmpty()) {
-            MailPage(body.copy(text = forwarded.comment), pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true) { commented = true }
+            MailPage(body.first, pictures ?: state.showsPictures(mail), state.isSuspect(mail), Modifier.fillMaxWidth().padding(top = 8.dp), whole = true) { commented = true }
         }
         Column(Modifier.waits(commented)) {
             if (forwarded.comment.isNotEmpty()) HorizontalDivider()
             ForwardedFrom(forwarded)
         }
     }
-    MailPage(shown, pictures ?: state.showsPictures(mail), state.isSuspect(mail), vm::picture, Modifier.fillMaxWidth().padding(top = 8.dp), whole = true) {
+    MailPage(shown, pictures ?: state.showsPictures(mail), state.isSuspect(mail), Modifier.fillMaxWidth().padding(top = 8.dp), whole = true) {
         written = true
         onShown()
     }
@@ -457,19 +466,17 @@ private fun ShowPictures(suspect: Boolean, onShow: () -> Unit) {
 }
 
 /**
- * Shows untrusted mail. Scripts never run, and until the user allows pictures nothing is loaded from the internet,
- * because that would tell the sender that the mail was opened. Pictures that came with the mail are always there, from [enclosed].
- * Links open in the browser, those of a [suspect] only after showing where they lead. The [whole] mail is as high as its text, for a page that scrolls by itself.
- * [onShown] is told when it has that height.
+ * Shows untrusted mail in a [Sheet]. Links open in the browser, those of a [suspect] only after showing where they lead.
+ * The [whole] mail is as high as its text, for a page that scrolls by itself. [onShown] is told when it has that height.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclosed: (String, String) -> ByteArray?, modifier: Modifier, whole: Boolean = false, onShown: () -> Unit = {}) {
-    val page = mailPage(body, pictures)
+private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, modifier: Modifier, whole: Boolean = false, onShown: () -> Unit = {}) {
+    val sheets = LocalSheets.current ?: return
+    val page = remember(body, pictures) { sheets.page(body, pictures) }
     val context = LocalContext.current
     fun open(link: Uri) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, link)) } }
     var asking by remember { mutableStateOf<Uri?>(null) }
-    // The WebView stays while the filter can change its mind.
+    // The sheet stays while the filter can change its mind.
     val ask by rememberUpdatedState(suspect)
     asking?.let { link -> Confirm(stringResource(R.string.open_link), stringResource(linkWarning(link.scheme, link.host), link.host.orEmpty()) + "\n\n" + shortLink(link.toString()), stringResource(R.string.open_anyway), { asking = null }) { open(link) } }
     // Something may still be wrong with a mail, and then the rest must not stay away.
@@ -477,53 +484,20 @@ private fun MailPage(body: MailBody, pictures: Boolean, suspect: Boolean, enclos
         delay(2000)
         onShown()
     }
-    AndroidView(
-        modifier = modifier.onSizeChanged { if (it.height > 0) onShown() },
-        factory = { context ->
-            WebView(context).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                if (whole) {
-                    // Also tells it to ignore heights in percent of the screen, or the mail could grow forever.
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    isVerticalScrollBarEnabled = false
+    var lost by remember { mutableIntStateOf(0) }
+    key(lost) {
+        AndroidView(
+            modifier = modifier.onSizeChanged { if (it.height > 0) onShown() },
+            factory = {
+                sheets.take(page, whole).apply {
+                    onLink = { link -> if (ask) asking = link else open(link) }
+                    onLost = { lost++ }
                 }
-                settings.apply {
-                    javaScriptEnabled = false
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    // The usual one names the phone's model, and picture servers would see it.
-                    userAgentString = "Mozilla/5.0"
-                    useWideViewPort = true
-                    loadWithOverviewMode = true
-                    builtInZoomControls = true
-                    displayZoomControls = false
-                    if (Build.VERSION.SDK_INT >= 33) isAlgorithmicDarkeningAllowed = true
-                }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                        val (mail, id) = enclosedPicture(request.url.toString()) ?: return null
-                        val data = enclosed(mail, id) ?: return WebResourceResponse(null, null, 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-                        return WebResourceResponse(null, null, ByteArrayInputStream(data))
-                    }
-
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        if (request.hasGesture() && request.url.scheme in setOf("http", "https", "mailto", "tel")) {
-                            if (ask) asking = request.url else open(request.url)
-                        }
-                        return true
-                    }
-                }
-            }
-        },
-        update = { view ->
-            if (view.tag != page) {
-                view.tag = page
-                view.settings.blockNetworkLoads = !pictures
-                view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
-            }
-        },
-        onRelease = { it.destroy() },
-    )
+            },
+            update = { it.show(page, pictures) },
+            onRelease = { it.destroy() },
+        )
+    }
 }
 
 /** What to know before opening a link in suspected spam or forged mail. Its text can name any address, so this shows the real host. */

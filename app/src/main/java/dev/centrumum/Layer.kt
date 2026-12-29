@@ -87,7 +87,8 @@ fun <T : Any> Layer(value: T?, onBack: () -> Unit, rises: Boolean = false, from:
     val focus = LocalFocusManager.current
     // Closes the keyboard, and nothing more can be typed.
     LaunchedEffect(open) { if (!open) focus.clearFocus() }
-    val there by remember { derivedStateOf { shown.value > 0.99f } }
+    // From here on it moves less than a pixel per frame, so nobody sees it stop for a moment.
+    val there by remember { derivedStateOf { shown.value > 0.998f } }
     var settled by remember { mutableStateOf(there) }
     if (there) settled = true
 

@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
 
 @Composable
 fun MailUi(vm: MailViewModel) {
@@ -63,6 +65,8 @@ fun MailUi(vm: MailViewModel) {
         }
     }
     val context = LocalContext.current
+    val sheets = remember(context) { Sheets(context, vm::picture) }
+    DisposableEffect(sheets) { onDispose { sheets.close() } }
     val resources = LocalResources.current
     LaunchedEffect(state.saved) {
         state.saved?.let {
@@ -107,7 +111,7 @@ fun MailUi(vm: MailViewModel) {
         Crossfade(state.signedIn) { signedIn ->
             // The one that fades out stays as it was.
             val shown = lastOf(state.takeIf { it.signedIn == signedIn }) ?: return@Crossfade
-            if (signedIn) Pages(shown, vm) else SignIn(shown, vm::signIn)
+            if (signedIn) CompositionLocalProvider(LocalSheets provides sheets, LocalToday provides LocalDate.now()) { Pages(shown, vm) } else SignIn(shown, vm::signIn)
         }
         state.doubt?.let { DoubtDialog(it, vm) }
         Box(Modifier.fillMaxSize().imePadding().padding(bottom = 104.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) { Message(it) } }
@@ -144,7 +148,7 @@ private fun Pages(state: MailState, vm: MailViewModel) {
     }
     // The card of the file that was opened.
     val card = remember { TappedFile() }
-    MailList(vm, state, onSettings = { settings = true }, onSuspects = { suspects = true }, onOpen = onOpen, onWrite = { button ->
+    MailList(vm, state.forList(), onSettings = { settings = true }, onSuspects = { suspects = true }, onOpen = onOpen, onWrite = { button ->
         vm.write()
         written = vm.writing to button
     })

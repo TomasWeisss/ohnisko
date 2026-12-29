@@ -27,7 +27,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Android may end the app any time from here, so a sent mail stops waiting for an undo.
-        if (!isChangingConfigurations) viewModel.sendNow()
+        if (isChangingConfigurations) return
+        viewModel.sendNow()
+        viewModel.keepInbox()
     }
 
     private fun openFrom(intent: Intent) {

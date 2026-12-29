@@ -10,22 +10,30 @@ import kotlinx.coroutines.CancellationException
 /** Mail in the inbox that the filter calls spam. */
 data class Caught(val mail: Mail, val reason: Reason)
 
-/** Everything the app keeps. The mail itself stays on the server, except for what the filter learns from. */
+/** Everything the app keeps. The mail itself stays on the server, except for what the filter learns from and the start of the inbox. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val secrets = SecretStore(context)
     private val caughtFile = File(context.filesDir, "caught.json")
     private val markedFile = File(context.filesDir, "marked.json")
     private val lessonsFile = File(context.filesDir, "lessons.json")
+    private val inboxFile = File(context.filesDir, "inbox.json")
     private val draftsFolder = File(context.filesDir, "drafts")
 
     val email get() = prefs.getString("email", "").orEmpty()
     val password get() = secrets.get("password")
     val signedIn get() = secrets.has("password")
 
+    /** Decrypting takes 10 to 20 ms, and every request needs it. */
+    private var knownToken: String? = null
+    private val tokenLock = Any()
     var token: String?
-        get() = secrets.get("token")
-        set(value) { if (value == null) secrets.remove("token") else if (!secrets.set("token", value)) throw Problem(R.string.cannot_store) }
+        get() = synchronized(tokenLock) { knownToken ?: secrets.get("token").also { knownToken = it } }
+        set(value) = synchronized(tokenLock) {
+            knownToken = null
+            if (value == null) secrets.remove("token") else if (!secrets.set("token", value)) throw Problem(R.string.cannot_store)
+            knownToken = value
+        }
 
     /** Another one after each [forget]. */
     @Volatile
@@ -47,7 +55,7 @@ class Settings(context: Context) {
     /** Keeps what the filter knows, for signing in again after changing the password. */
     fun signOut() {
         secrets.remove("password")
-        secrets.remove("token")
+        token = null
     }
 
     /** For another account. */
@@ -59,6 +67,7 @@ class Settings(context: Context) {
         caughtFile.delete()
         lessonsFile.delete()
         markedFile.delete()
+        inboxFile.delete()
         draftsFolder.deleteRecursively()
     }
 
@@ -152,6 +161,15 @@ class Settings(context: Context) {
     /** The saved inbox is no longer right after moving mail, so the next check loads it again. */
     @Synchronized
     fun dropLessons() { lessonsFile.delete() }
+
+    /** The folders and the start of the inbox as they were last shown. The next start shows them until Centrum answers. */
+    @Synchronized
+    fun saveInbox(folders: List<Folder>, mails: List<Mail>) = write(inboxFile, JSONObject().put("folders", JSONArray(folders.map { it.toJson() })).put("mails", JSONArray(mails.map { it.toJson() })))
+
+    val hasInbox get() = inboxFile.exists()
+
+    @Synchronized
+    fun inbox(): Pair<List<Folder>, List<Mail>>? = read(inboxFile)?.let { o -> o.optJSONArray("folders").objects().map(::folder) to o.optJSONArray("mails").objects().map(::mail) }
 
     /** Remembers what the user said about [mails]. Old spam must not push out recent spam. */
     @Synchronized

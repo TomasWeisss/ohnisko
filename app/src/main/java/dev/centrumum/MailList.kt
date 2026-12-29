@@ -73,6 +73,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -114,6 +115,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import java.time.LocalDate
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -125,12 +128,8 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
     val focus = LocalFocusManager.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-    // Catches up on what arrived since the last look.
     LifecycleStartEffect(Unit) {
-        if (System.currentTimeMillis() - state.lastCheck > 60_000 && state.lastCheck > 0) {
-            vm.refresh()
-            vm.check()
-        }
+        vm.catchUp()
         onStopOrDispose {}
     }
     // First, so that everything else that can be closed goes before it.
@@ -157,6 +156,23 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
     val pinned = searching || chosen.isNotEmpty()
     LaunchedEffect(pinned) {
         if (pinned) bar.settle(show = true) else snapshotFlow { shownList.isScrollInProgress }.collectLatest { if (!it) bar.settle() }
+    }
+
+    // While nothing moves, because it takes a moment.
+    val sheets = LocalSheets.current
+    LaunchedEffect(sheets) {
+        snapshotFlow { shownList.isScrollInProgress }.collectLatest {
+            if (it) return@collectLatest
+            delay(500)
+            sheets?.warm()
+        }
+    }
+    // These stay the same for the rows, or each change would make all of them again.
+    val hold by rememberUpdatedState(toggle)
+    val tap by rememberUpdatedState { mail: Mail, row: Origin ->
+        // Or the keyboard would stay open over the mail.
+        focus.clearFocus()
+        if (chosen.isEmpty()) onOpen(mail, row) else toggle(mail)
     }
 
     if (emptying) Confirm(stringResource(R.string.empty_trash_title), stringResource(R.string.empty_trash_about), stringResource(R.string.delete_for_good), { emptying = false }) { vm.emptyTrash() }
@@ -302,12 +318,8 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                             logos = if (state.showsLogo(mail)) vm.logos else null,
                             // In the spam folder it would be on every mail.
                             suspect = !state.isSpam(mail) && state.isSuspect(mail),
-                            selected = if (chosen.isEmpty()) null else mail.id in selected, onLongClick = { toggle(mail) },
-                        ) { row ->
-                            // Or the keyboard would stay open over the mail.
-                            focus.clearFocus()
-                            if (chosen.isEmpty()) onOpen(mail, row) else toggle(mail)
-                        }
+                            selected = if (chosen.isEmpty()) null else mail.id in selected, onLongClick = { hold(mail) },
+                        ) { row -> tap(mail, row) }
                     }
                     if (state.more) item(key = "more") {
                         // A refresh stops what was loading, so it has to start again.
@@ -604,8 +616,13 @@ private fun RowContent(mail: Mail, toMe: Boolean, note: String?, labels: List<La
     }
 }
 
+/** The times change when a new day starts. */
+val LocalToday = compositionLocalOf<LocalDate?> { null }
+
 @Composable
 fun shortTime(time: Long): String {
-    val flags = if (DateUtils.isToday(time)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
-    return DateUtils.formatDateTime(LocalContext.current, time, flags)
+    val context = LocalContext.current
+    return remember(time, LocalToday.current, context) {
+        DateUtils.formatDateTime(context, time, if (DateUtils.isToday(time)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+    }
 }

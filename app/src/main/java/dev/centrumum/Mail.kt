@@ -13,7 +13,10 @@ data class Person(val name: String, val email: String) {
 }
 
 /** [count] is all its mail, also what was read. */
-data class Folder(val id: String, val name: String, val unread: Int, val system: String, val level: Int, val count: Int = 0)
+data class Folder(val id: String, val name: String, val unread: Int, val system: String, val level: Int, val count: Int = 0) {
+    /** The same shape as Centrum's, so [folder] reads both. */
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("unread", unread).put("system", system).put("level", level).put("count", count)
+}
 
 /** [color] is Centrum's number for it, not a colour value. */
 data class Label(val id: String, val name: String, val color: Int)

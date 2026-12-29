@@ -7,13 +7,16 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -22,12 +25,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,7 +103,21 @@ fun MailUi(vm: MailViewModel) {
             val shown = lastOf(state.takeIf { it.signedIn == signedIn }) ?: return@Crossfade
             if (signedIn) Pages(shown, vm) else SignIn(shown, vm::signIn)
         }
-        Box(Modifier.fillMaxSize().imePadding().padding(bottom = 104.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) }
+        Box(Modifier.fillMaxSize().imePadding().padding(bottom = 104.dp), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) { Message(it) } }
+    }
+}
+
+/** Material's own snackbar is a wide, almost square bar in the colours of the opposite theme. This one is a pill only as wide as its text. */
+@Composable
+private fun Message(data: SnackbarData) = Surface(
+    // Half the height of one line, so that longer text gets round corners too.
+    Modifier.padding(horizontal = 16.dp).widthIn(max = 600.dp), shape = RoundedCornerShape(24.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 6.dp,
+) {
+    val action = data.visuals.actionLabel
+    Row(Modifier.heightIn(min = 48.dp).padding(start = 20.dp, end = if (action == null) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(data.visuals.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false).padding(vertical = 14.dp))
+        if (action != null) TextButton(onClick = data::performAction, modifier = Modifier.padding(start = 4.dp)) { Text(action) }
     }
 }
 

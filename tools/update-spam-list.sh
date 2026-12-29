@@ -8,7 +8,7 @@ SPAM_DATA=$(mktemp -d)
 export SPAM_DATA
 trap 'rm -rf "$SPAM_DATA"' EXIT
 for file in files/marked.json files/lessons.json shared_prefs/settings.xml; do
-    "$adb" exec-out run-as dev.centrumum cat "$file" > "$SPAM_DATA/$(basename "$file")"
+    "$adb" exec-out run-as tomasweiss.ohnisko cat "$file" > "$SPAM_DATA/$(basename "$file")"
 done
 ./gradlew testDebugUnitTest --tests '*UpdateSpamList' --rerun --quiet
 git diff --stat -- app/src/main/resources/spam.txt

@@ -24,7 +24,7 @@
     <string name="subject">Predmet</string>
 
     <!-- Welcome and setup -->
-    <string name="welcome">Vitajte v Centrumum</string>
+    <string name="welcome">Vitajte v Ohnisku</string>
     <string name="welcome_about">Neoficiálna e-mailová aplikácia pre Centrum.cz vytvorená komunitou, s vlastným filtrom spamu a ďalšími funkciami, ktoré prácu s poštou spríjemnia.\n\nVšetko zostáva vo vašom telefóne, ak aplikácia neuvádza inak.</string>
     <string name="get_started">Začať</string>
     <string name="next">Ďalej</string>

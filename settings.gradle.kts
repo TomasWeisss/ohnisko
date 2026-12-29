@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "centrumum"
+rootProject.name = "ohnisko"
 include(":app")

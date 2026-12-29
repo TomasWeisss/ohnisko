@@ -11,13 +11,13 @@ val appVersion = providers.exec {
 }.standardOutput.asText.get().trim().removePrefix("v").ifEmpty { "dev" }
 
 android {
-    namespace = "dev.centrumum"
+    namespace = "tomasweiss.ohnisko"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        applicationId = "dev.centrumum"
+        applicationId = "tomasweiss.ohnisko"
         minSdk = 31
         targetSdk = 37
         // 2026.52.3 becomes 202652003. Android only installs updates whose code is not lower.

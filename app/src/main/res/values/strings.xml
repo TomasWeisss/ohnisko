@@ -24,7 +24,7 @@
     <string name="subject">Subject</string>
 
     <!-- Welcome and setup -->
-    <string name="welcome">Welcome to Centrumum</string>
+    <string name="welcome">Welcome to Ohnisko</string>
     <string name="welcome_about">An unofficial, community-made email app for Centrum.cz, with a spam filter of its own and other features that make mail nicer to use.\n\nEverything stays on your phone unless the app says otherwise.</string>
     <string name="get_started">Get started</string>
     <string name="next">Next</string>

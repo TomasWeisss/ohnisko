@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Centrumum" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Ohnisko" parent="@android:style/Theme.Material.NoActionBar">
         <!-- Matches the app's background, so opening it doesn't flash. -->
         <item name="android:windowBackground">@color/background</item>
         <item name="android:windowSplashScreenBackground">@color/background</item>

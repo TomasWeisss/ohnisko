@@ -1,8 +1,8 @@
-# Centrumum
+# Ohnisko
 
-A small mail app for Centrum.cz, with a spam filter that runs on the phone. Not made by or connected to Centrum.
+An unofficial mail app for Centrum.cz, with a spam filter that runs on the phone. Not made by, connected to or approved by Centrum or Economia.
 
-- In Czech, Slovak and English. It follows the languages of the phone, and since Android 13 it can have its own in *Settings > Apps > Centrumum > Language*. The names of folders come from Centrum.
+- In Czech, Slovak and English. It follows the languages of the phone, and since Android 13 it can have its own in *Settings > Apps > Ohnisko > Language*. The names of folders come from Centrum.
 - Signing in to a new account starts a short setup. It offers to check the whole inbox for spam in the background, asks about logos, pictures and conversations, and ends at the suspected spam.
 - New mail is checked about every 15 minutes, which is the most Android allows. It is filtered first, so spam doesn't notify.
 - The filter knows common tricks such as disguised letters or posing as a well-known company, and learns from what you mark, the inbox and the people you wrote to. Nothing leaves the phone except requests to Centrum, unless you turn on pictures or logos.
@@ -21,7 +21,7 @@ A small mail app for Centrum.cz, with a spam filter that runs on the phone. Not 
 - The pencil next to the labels in the menu adds, renames, recolours, sorts and deletes them, for Centrum's website and app too. The label button of a mail can also make a new one. Deleting a label keeps its mail.
 - Drafts stay on this phone, at the top of the drafts folder, because Centrum would store a new copy with every change. Signing out deletes them.
 
-It uses the undocumented API of Centrum's own Android app, see `Api.kt`, so it can break at any time.
+It uses an undocumented API of Centrum, see `Api.kt`, so it can break at any time.
 
 Not there yet: formatted text, contacts from the phone, several accounts, faster notifications.
 

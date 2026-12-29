@@ -21,6 +21,21 @@ data class Folder(val id: String, val name: String, val unread: Int, val system:
 /** [color] is Centrum's number for it, not a colour value. */
 data class Label(val id: String, val name: String, val color: Int)
 
+/** The longest name that Centrum's app allows. */
+const val LABEL_LENGTH = 12
+
+/** What is wrong with [name] for [label], or for a new one if that is null. Null if nothing is. */
+fun nameProblem(name: String, label: Label?, labels: List<Label>): Int? = when {
+    // Those made elsewhere can be longer, and must still be able to get another colour.
+    name == label?.name -> null
+    name.length > LABEL_LENGTH -> R.string.label_too_long
+    labels.any { it.id != label?.id && it.name.equals(name, ignoreCase = true) } -> R.string.label_exists
+    else -> null
+}
+
+/** Takes the item at [from] out and puts it back in at [to]. */
+fun <T> List<T>.moved(from: Int, to: Int) = toMutableList().apply { add(to, removeAt(from)) }.toList()
+
 /** In bytes. */
 data class Storage(val used: Long, val max: Long)
 

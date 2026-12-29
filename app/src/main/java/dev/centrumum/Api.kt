@@ -46,6 +46,31 @@ class Api(private val settings: Settings) {
 
     suspend fun labels(): List<Label> = JSONArray(call("GET", "label")).objects().map(::label)
 
+    /** Centrum puts it at the end. */
+    suspend fun addLabel(name: String, color: Int): Label =
+        Label(labelled("POST", "label", JSONObject().put("name", name).put("color", "$color")).optString("id").ifEmpty { throw Problem(R.string.something_wrong) }, name, color)
+
+    /** Stores the name and colour of [label], and moves it one place [up] or [down]. Centrum can't move it further at once. */
+    suspend fun changeLabel(label: Label, up: Boolean = false, down: Boolean = false) {
+        labelled("PATCH", "label/${encode(label.id)}", JSONObject().put("name", label.name).put("color", "${label.color}").put("move_up", up).put("move_down", down))
+    }
+
+    /** The mails that have it stay. */
+    suspend fun deleteLabel(id: String) {
+        labelled("DELETE", "label/${encode(id)}")
+    }
+
+    /** Labels answer with a word, not a number like mails. */
+    private suspend fun labelled(method: String, path: String, body: JSONObject? = null): JSONObject {
+        val answer = try {
+            JSONObject(call(method, path, body))
+        } catch (e: HttpError) {
+            throw if (e.code == 409) Problem(R.string.label_exists) else e
+        }
+        if (answer.optString("status") != "ok") throw Problem(R.string.label_problem)
+        return answer
+    }
+
     suspend fun storage(): Storage? = storage(JSONObject(call("GET", "settings")))
 
     /** Newest first, [PAGE] at a time. The first [page] is 0. A [label] has mail from all folders, so then [folder] is null. */

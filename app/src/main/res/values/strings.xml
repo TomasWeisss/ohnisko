@@ -56,6 +56,28 @@
     <string name="empty_trash_about">This deletes everything in it for good, also older mail that isn\'t loaded yet. You can\'t undo it.</string>
     <string name="delete_for_good">Delete for good</string>
 
+    <!-- Labels -->
+    <string name="manage_labels">Manage labels</string>
+    <string name="new_label">New label</string>
+    <string name="edit_label">Edit label</string>
+    <string name="label_name">Name</string>
+    <string name="label_too_long">At most 12 characters</string>
+    <string name="label_exists">This label already exists</string>
+    <string name="no_labels">No labels yet. They sort mail without moving it, and a mail can have several.</string>
+    <string name="delete_label">Delete label</string>
+    <string name="delete_label_title">Delete “%s”?</string>
+    <string name="delete_label_about">The label disappears from all mail. The mail itself stays.</string>
+    <string name="delete">Delete</string>
+    <string name="drag_label">Drag to move</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="blue">Blue</string>
+    <string name="red">Red</string>
+    <string name="green">Green</string>
+    <string name="yellow">Yellow</string>
+    <string name="purple">Purple</string>
+    <string name="grey">Grey</string>
+
     <!-- Reading -->
     <string name="preview_from">From %s</string>
     <string name="reply">Reply</string>
@@ -231,6 +253,7 @@
     <string name="error_code">Centrum answered with error %d</string>
     <string name="sign_in_failed">Centrum didn\'t accept this email and password</string>
     <string name="no_message">Centrum sent no message</string>
+    <string name="label_problem">Centrum didn\'t change the label</string>
     <string name="no_folder">Centrum has no “%s” folder</string>
     <string name="send_unanswered">Centrum didn\'t answer in time. Look into the sent mail before you try again</string>
     <string name="send_problem">Centrum reported a problem. Look into the sent mail before you try again</string>

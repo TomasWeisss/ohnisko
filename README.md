@@ -17,11 +17,12 @@ A small mail app for Centrum.cz, with a spam filter that runs on the phone. Not 
 - Files are below the text of a mail, with a preview of pictures and PDFs. A tap opens them from the app's own cache, and the arrow copies them to Downloads. Pictures and PDFs open in the app itself, and are decoded in a separate process without any permissions, so a harmful file can't reach your mail or password. Web pages, archives, unknown files and those that aren't what their name says ask first, and apps can only be saved. Files in suspected spam stay closed. Previews load up to 10 MB each, or 2 MB on mobile data, and only from Centrum.
 - Invitations show their date and place, and *Add to calendar* opens the calendar app with them filled in. They can't be accepted or declined yet.
 - Deleting means moving to the trash. Only *Empty trash* deletes for good, and it asks first.
+- The pencil next to the labels in the menu adds, renames, recolours, sorts and deletes them, for Centrum's website and app too. The label button of a mail can also make a new one. Deleting a label keeps its mail.
 - Drafts stay on this phone, at the top of the drafts folder, because Centrum would store a new copy with every change. Signing out deletes them.
 
 It uses the undocumented API of Centrum's own Android app, see `Api.kt`, so it can break at any time.
 
-Not there yet: formatted text, contacts from the phone, creating or renaming labels, several accounts, faster notifications.
+Not there yet: formatted text, contacts from the phone, several accounts, faster notifications.
 
 ## Build
 

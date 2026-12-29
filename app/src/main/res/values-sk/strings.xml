@@ -58,6 +58,28 @@
     <string name="empty_trash_about">Všetko v koši sa natrvalo odstráni, aj staršie správy, ktoré ešte nie sú načítané. Nedá sa to vrátiť späť.</string>
     <string name="delete_for_good">Odstrániť natrvalo</string>
 
+    <!-- Labels -->
+    <string name="manage_labels">Spravovať štítky</string>
+    <string name="new_label">Nový štítok</string>
+    <string name="edit_label">Upraviť štítok</string>
+    <string name="label_name">Názov</string>
+    <string name="label_too_long">Najviac 12 znakov</string>
+    <string name="label_exists">Tento štítok už existuje</string>
+    <string name="no_labels">Zatiaľ žiadne štítky. Triedia poštu bez toho, aby ju presúvali, a správa ich môže mať viac.</string>
+    <string name="delete_label">Odstrániť štítok</string>
+    <string name="delete_label_title">Odstrániť „%s“?</string>
+    <string name="delete_label_about">Štítok zmizne zo všetkých správ. Samotné správy zostanú.</string>
+    <string name="delete">Odstrániť</string>
+    <string name="drag_label">Presunúť ťahaním</string>
+    <string name="move_up">Posunúť nahor</string>
+    <string name="move_down">Posunúť nadol</string>
+    <string name="blue">Modrá</string>
+    <string name="red">Červená</string>
+    <string name="green">Zelená</string>
+    <string name="yellow">Žltá</string>
+    <string name="purple">Fialová</string>
+    <string name="grey">Sivá</string>
+
     <!-- Reading -->
     <string name="preview_from">Od: %s</string>
     <string name="reply">Odpovedať</string>
@@ -255,6 +277,7 @@
     <string name="error_code">Centrum odpovedalo chybou %d</string>
     <string name="sign_in_failed">Centrum neprijalo tento e-mail a heslo</string>
     <string name="no_message">Centrum správu neposlalo</string>
+    <string name="label_problem">Centrum štítok nezmenilo</string>
     <string name="no_folder">Na Centre chýba priečinok „%s“</string>
     <string name="send_unanswered">Centrum neodpovedalo včas. Skôr než to skúsite znova, pozrite sa do odoslanej pošty</string>
     <string name="send_problem">Centrum ohlásilo problém. Skôr než to skúsite znova, pozrite sa do odoslanej pošty</string>

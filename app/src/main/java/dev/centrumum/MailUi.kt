@@ -140,6 +140,7 @@ private fun Message(data: SnackbarData) = Surface(
 private fun Pages(state: MailState, vm: MailViewModel) {
     // Forgotten when signed out, so signing in again starts with the list.
     var settings by rememberSaveable { mutableStateOf(false) }
+    var labels by rememberSaveable { mutableStateOf(false) }
     var suspects by rememberSaveable { mutableStateOf(false) }
     // What the write button opened. Other mail to write rises from below.
     var written by remember { mutableStateOf<Pair<Writing?, Origin>?>(null) }
@@ -151,11 +152,12 @@ private fun Pages(state: MailState, vm: MailViewModel) {
     }
     // The card of the file that was opened.
     val card = remember { TappedFile() }
-    MailList(vm, state.forList(), onSettings = { settings = true }, onSuspects = { suspects = true }, onOpen = onOpen, onWrite = { button ->
+    MailList(vm, state.forList(), onSettings = { settings = true }, onLabels = { labels = true }, onSuspects = { suspects = true }, onOpen = onOpen, onWrite = { button ->
         vm.write()
         written = vm.writing to button
     })
     Layer(state.takeIf { settings }, { settings = false }) { SettingsScreen(it, vm, onSuspects = { suspects = true }, onClose = { settings = false }) }
+    Layer(state.takeIf { labels }, { labels = false }) { LabelsScreen(it.labels, vm, onClose = { labels = false }) }
     Layer(state.takeIf { suspects }, { suspects = false }) { Suspects(it.caught, vm, onOpen, onClose = { suspects = false }) }
     Layer(state.takeIf { it.open != null }, vm::close, from = { now -> read?.takeIf { it.first == now.open?.id }?.second }) { CompositionLocalProvider(LocalTappedFile provides card) { Reader(it.open!!, it, vm) } }
     Layer(state.viewing, vm::closeFile, from = { now -> card.origin.takeIf { card.key == now.key } }) { FileViewer(it, onSave = { vm.download(it) }, onClose = vm::closeFile) }

@@ -143,7 +143,7 @@ fun Suspects(suspects: List<Caught>, vm: MailViewModel, onOpen: (Mail, Origin) -
 /** A page with a large title that shrinks when scrolling. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Page(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) {
+fun Page(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = {
         LargeFlexibleTopAppBar(
@@ -179,7 +179,7 @@ private fun Note(text: String) = Text(
 /** Sets a row apart from the one above it in the same group. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Gap(modifier: Modifier = Modifier, row: @Composable () -> Unit) = Column(modifier.padding(top = ListItemDefaults.SegmentedGap)) { row() }
+fun Gap(modifier: Modifier = Modifier, row: @Composable () -> Unit) = Column(modifier.padding(top = ListItemDefaults.SegmentedGap)) { row() }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

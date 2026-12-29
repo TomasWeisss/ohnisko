@@ -46,8 +46,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -122,7 +120,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSuspects: () -> Unit, onOpen: (Mail, Origin) -> Unit, onWrite: (Origin) -> Unit) {
+fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onLabels: () -> Unit, onSuspects: () -> Unit, onOpen: (Mail, Origin) -> Unit, onWrite: (Origin) -> Unit) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -202,10 +200,16 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onSusp
                             scope.launch { drawer.close() }
                         }
                     }
-                    if (state.labels.isNotEmpty()) Text(
-                        stringResource(R.string.labels), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
-                    )
+                    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.labels), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                        )
+                        SmallIcon(R.drawable.ic_edit_outline, stringResource(R.string.manage_labels)) {
+                            onLabels()
+                            scope.launch { drawer.close() }
+                        }
+                    }
                     state.labels.forEach { label ->
                         val selected = label.id == state.label?.id
                         DrawerItem(label.name, R.drawable.ic_label, selected, tint = label.tint) {
@@ -397,42 +401,6 @@ private fun SelectionBar(chosen: List<Mail>, state: MailState, vm: MailViewModel
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
     )
 }
-
-/** Puts labels on [mails] and takes them off. A label is ticked when all of them have it. */
-@Composable
-fun LabelButton(mails: List<Mail>, state: MailState, vm: MailViewModel) {
-    if (state.labels.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SmallIcon(R.drawable.ic_label_outline, stringResource(R.string.labels)) { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            state.labels.forEach { label ->
-                val on = mails.all { label.id in it.labels }
-                DropdownMenuItem(
-                    text = { Text(label.name) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_label), contentDescription = null, tint = label.tint) },
-                    trailingIcon = if (on) ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null) }) else null,
-                    onClick = {
-                        open = false
-                        vm.setLabel(mails, label, !on)
-                    },
-                    modifier = Modifier.semantics { selected = on },
-                )
-            }
-        }
-    }
-}
-
-/** The colours of Centrum's app. */
-val Label.tint
-    get() = when (color) {
-        1 -> Color(0xFFD90B0B)
-        2 -> Color(0xFF74C026)
-        3 -> Color(0xFFF3B31D)
-        4 -> Color(0xFF8F14CC)
-        5 -> Color(0xFF595959)
-        else -> Color(0xFF335EA6)
-    }
 
 private val Folder.isJunk get() = system == TRASH || system == SPAM
 

@@ -58,6 +58,28 @@
     <string name="empty_trash_about">Všechno v koši se natrvalo smaže, i starší zprávy, které ještě nejsou načtené. Nejde to vrátit zpět.</string>
     <string name="delete_for_good">Smazat natrvalo</string>
 
+    <!-- Labels -->
+    <string name="manage_labels">Spravovat štítky</string>
+    <string name="new_label">Nový štítek</string>
+    <string name="edit_label">Upravit štítek</string>
+    <string name="label_name">Název</string>
+    <string name="label_too_long">Nejvýše 12 znaků</string>
+    <string name="label_exists">Tento štítek už existuje</string>
+    <string name="no_labels">Zatím žádné štítky. Třídí poštu, aniž by ji přesouvaly, a zpráva jich může mít víc.</string>
+    <string name="delete_label">Smazat štítek</string>
+    <string name="delete_label_title">Smazat „%s“?</string>
+    <string name="delete_label_about">Štítek zmizí ze všech zpráv. Samotné zprávy zůstanou.</string>
+    <string name="delete">Smazat</string>
+    <string name="drag_label">Přesunout tažením</string>
+    <string name="move_up">Posunout nahoru</string>
+    <string name="move_down">Posunout dolů</string>
+    <string name="blue">Modrá</string>
+    <string name="red">Červená</string>
+    <string name="green">Zelená</string>
+    <string name="yellow">Žlutá</string>
+    <string name="purple">Fialová</string>
+    <string name="grey">Šedá</string>
+
     <!-- Reading -->
     <string name="preview_from">Od: %s</string>
     <string name="reply">Odpovědět</string>
@@ -255,6 +277,7 @@
     <string name="error_code">Centrum odpovědělo chybou %d</string>
     <string name="sign_in_failed">Centrum nepřijalo tento e-mail a heslo</string>
     <string name="no_message">Centrum zprávu neposlalo</string>
+    <string name="label_problem">Centrum štítek nezměnilo</string>
     <string name="no_folder">Na Centru chybí složka „%s“</string>
     <string name="send_unanswered">Centrum neodpovědělo včas. Než to zkusíte znovu, podívejte se do odeslané pošty</string>
     <string name="send_problem">Centrum ohlásilo problém. Než to zkusíte znovu, podívejte se do odeslané pošty</string>

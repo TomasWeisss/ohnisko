@@ -34,10 +34,13 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Serializable
 import java.util.UUID
+import kotlin.math.abs
 
 /** What the list shows: a folder or a label, and what was searched in it. */
 data class View(val folder: String?, val label: String?, val search: String) : Serializable
@@ -130,6 +133,12 @@ data class MailState(
     /** Applies [edit] to all lists, also those that aren't shown. */
     fun edited(edit: (List<Mail>) -> List<Mail>) = copy(mails = edit(mails), kept = kept.mapValues { (_, it) -> Listed(edit(it.mails), it.more) })
 
+    /** After [label] was deleted. Centrum may give its id to a new one, so no mail keeps it. */
+    fun without(label: Label): MailState {
+        val bare = { mail: Mail -> mail.copy(labels = mail.labels - label.id) }
+        return edited { it.map(bare) }.let { s -> s.copy(labels = labels.filter { it.id != label.id }, kept = s.kept.filterKeys { it.label != label.id }, thread = thread.map(bare), open = open?.let(bare)) }
+    }
+
     /** A label shows mail from all folders. */
     fun folderOf(mail: Mail) = if (label == null) folder else folders.firstOrNull { it.id == mail.folder }
 
@@ -213,6 +222,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
     private var older: Job? = null
     private var extras: Job? = null
+    /** Changes of labels wait for each other, because moving one takes several steps. */
+    private val labelling = Mutex()
     /** When [start] loaded everything. */
     private var started = 0L
     var writing by mutableStateOf<Writing?>(null)
@@ -366,7 +377,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun loadExtras() {
         extras?.cancel()
         extras = viewModelScope.launch {
-            quietly { api.labels().let { labels -> _state.update { it.copy(labels = labels) } } }
+            // The one that is shown may have another name now.
+            quietly { api.labels().let { labels -> _state.update { it.copy(labels = labels, label = labels.firstOrNull { label -> label.id == it.label?.id } ?: it.label) } } }
             quietly { api.storage().let { storage -> _state.update { it.copy(storage = storage) } } }
         }
     }
@@ -784,6 +796,45 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         mails.forEach { change(it.copy(labels = if (on) it.labels + label.id else it.labels - label.id)) }
         // It no longer belongs in the list that is shown.
         if (!on) _state.update { s -> if (s.label?.id == label.id) s.copy(mails = s.mails.filter { label.id in it.labels }) else s }
+    }
+
+    /** Also puts it on [mails]. */
+    fun addLabel(name: String, color: Int, mails: List<Mail> = emptyList()) = changeLabels {
+        val label = api.addLabel(name, color)
+        _state.update { it.copy(labels = it.labels + label) }
+        if (mails.isNotEmpty()) setLabel(mails, label, on = true)
+    }
+
+    /** Stores another name or colour. */
+    fun changeLabel(label: Label) = changeLabels {
+        api.changeLabel(label)
+        _state.update { s -> s.copy(labels = s.labels.map { if (it.id == label.id) label else it }, label = if (s.label?.id == label.id) label else s.label) }
+    }
+
+    /** Shows the new order right away. If it fails, the one that Centrum has comes back. */
+    fun moveLabel(from: Int, to: Int) {
+        val label = _state.value.labels.getOrNull(from) ?: return
+        _state.update { it.copy(labels = it.labels.moved(from, to)) }
+        changeLabels { repeat(abs(to - from)) { api.changeLabel(label, up = to < from, down = to > from) } }
+    }
+
+    fun deleteLabel(label: Label) = changeLabels {
+        api.deleteLabel(label.id)
+        val now = _state.updateAndGet { it.without(label) }
+        if (now.label?.id == label.id) now.folders.firstOrNull { it.system == INBOX }?.let(::openFolder)
+    }
+
+    /** Loads the labels again after [change], also if it failed halfway. */
+    private fun changeLabels(change: suspend () -> Unit) = attempt {
+        try {
+            labelling.withLock {
+                // It could still bring the labels from before.
+                extras?.cancel()
+                change()
+            }
+        } finally {
+            if (currentCoroutineContext().isActive) loadExtras()
+        }
     }
 
     /** Moves to the trash. Only [emptyTrash] deletes for good. */

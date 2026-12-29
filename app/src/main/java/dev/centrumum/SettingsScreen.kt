@@ -129,8 +129,8 @@ fun Suspects(suspects: List<Caught>, vm: MailViewModel, onOpen: (Mail, Origin) -
     var marking by remember { mutableStateOf(false) }
     Page(stringResource(R.string.suspected_spam), onClose) {
         item(key = "about") {
-            Note(stringResource(if (suspects.isEmpty()) R.string.suspects_none else R.string.suspects_about))
-            if (suspects.size > 1) FilledTonalButton(onClick = { marking = true }, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) { Text(pluralStringResource(R.plurals.move_all_to_spam, suspects.size, suspects.size)) }
+            Text(stringResource(if (suspects.isEmpty()) R.string.suspects_none else R.string.suspects_about), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+            if (suspects.size > 1) FilledTonalButton(onClick = { marking = true }, modifier = Modifier.padding(top = 12.dp)) { Text(pluralStringResource(R.plurals.move_all_to_spam, suspects.size, suspects.size)) }
             Spacer(Modifier.height(16.dp))
         }
         itemsIndexed(suspects, key = { _, it -> it.mail.id }) { i, caught ->
@@ -146,7 +146,11 @@ fun Suspects(suspects: List<Caught>, vm: MailViewModel, onOpen: (Mail, Origin) -
 private fun Page(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = {
-        LargeFlexibleTopAppBar(title = { Text(title) }, navigationIcon = { SmallIcon(R.drawable.ic_back, stringResource(R.string.back), onClose) }, scrollBehavior = scroll)
+        LargeFlexibleTopAppBar(
+            title = { Text(title) }, navigationIcon = { SmallIcon(R.drawable.ic_back, stringResource(R.string.back), onClose) }, scrollBehavior = scroll,
+            // Its usual colour is the one of the rows that scroll below it.
+            colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+        )
     }) { padding ->
         val direction = LocalLayoutDirection.current
         LazyColumn(

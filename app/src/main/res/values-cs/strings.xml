@@ -25,7 +25,8 @@
 
     <!-- Welcome and setup -->
     <string name="welcome">Vítejte v Ohnisku</string>
-    <string name="welcome_about">Neoficiální e-mailová aplikace pro Centrum.cz vytvořená komunitou, s vlastním filtrem spamu a dalšími funkcemi, které práci s poštou zpříjemní.\n\nVšechno zůstává ve vašem telefonu, pokud aplikace neuvádí jinak.</string>
+    <string name="welcome_about">Neoficiální e-mailová aplikace pro Centrum.cz vytvořená komunitou, s vlastním filtrem spamu a dalšími funkcemi, které práci s poštou zpříjemní.</string>
+    <string name="welcome_privacy">Všechno zůstává ve vašem telefonu, pokud aplikace neuvádí jinak.</string>
     <string name="get_started">Začít</string>
     <string name="next">Další</string>
     <string name="not_now">Teď ne</string>
@@ -254,6 +255,8 @@
     <string name="sign_out">Odhlásit se</string>
     <string name="sign_out_title">Odhlásit se?</string>
     <string name="sign_out_about">Smaže se tím i to, co se filtr v tomto telefonu naučil, a koncepty označené jako jen v tomto telefonu. Ostatní pošta zůstane na Centru.</string>
+    <string name="about">O aplikaci</string>
+    <string name="source_code">Zdrojový kód na GitHubu</string>
 
     <!-- Suspects -->
     <string name="suspects_none">Nic v doručené poště nevypadá jako spam.</string>

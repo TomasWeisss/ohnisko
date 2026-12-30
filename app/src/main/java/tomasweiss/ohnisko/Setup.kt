@@ -39,7 +39,10 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun Welcome(onNext: () -> Unit) = Step(R.drawable.ic_logo, stringResource(R.string.welcome), buttons = {
     NextButton(stringResource(R.string.get_started), onNext)
-}) { About(stringResource(R.string.welcome_about)) }
+}) {
+    About(stringResource(R.string.welcome_about))
+    About(stringResource(R.string.welcome_privacy))
+}
 
 /** The first choices after signing in to a new account. [onDone] gets whether to go on to the [Suspects]. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

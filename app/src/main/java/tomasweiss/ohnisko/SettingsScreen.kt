@@ -49,7 +49,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+
+private const val REPOSITORY = "https://github.com/TomasWeisss/ohnisko"
 
 /** All settings. The [Suspects] have a page of their own, because there can be many. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -97,6 +105,18 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
             SettingRow(ListItemDefaults.segmentedShapes(0, 1), R.drawable.ic_person, state.email, stringResource(R.string.account_about)) {
                 TextButton(onClick = { signingOut = true }) { Text(stringResource(R.string.sign_out)) }
             }
+        }
+        item {
+            Heading(stringResource(R.string.about))
+            Text(
+                stringResource(R.string.welcome_about), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            val link = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
+            Text(
+                buildAnnotatedString { withLink(LinkAnnotation.Url(REPOSITORY, link)) { append(stringResource(R.string.source_code)) } },
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
             Note("Ohnisko ${BuildConfig.VERSION_NAME}")
         }
     }

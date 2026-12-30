@@ -25,7 +25,8 @@
 
     <!-- Welcome and setup -->
     <string name="welcome">Welcome to Ohnisko</string>
-    <string name="welcome_about">An unofficial, community-made email app for Centrum.cz, with a spam filter of its own and other features that make mail nicer to use.\n\nEverything stays on your phone unless the app says otherwise.</string>
+    <string name="welcome_about">An unofficial, community-made email app for Centrum.cz, with a spam filter of its own and other features that make mail nicer to use.</string>
+    <string name="welcome_privacy">Everything stays on your phone unless the app says otherwise.</string>
     <string name="get_started">Get started</string>
     <string name="next">Next</string>
     <string name="not_now">Not now</string>
@@ -234,6 +235,8 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out?</string>
     <string name="sign_out_about">This also deletes what the filter learned on this phone, and drafts marked as only on this phone. Your other mail stays on Centrum.</string>
+    <string name="about">About the app</string>
+    <string name="source_code">Source code on GitHub</string>
 
     <!-- Suspects -->
     <string name="suspects_none">Nothing in your inbox looks like spam.</string>

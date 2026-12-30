@@ -104,21 +104,22 @@ internal fun replyTo(mail: Mail, body: MailBody, me: String, all: Boolean): Draf
 }
 
 internal fun forward(mail: Mail, body: MailBody, files: List<Enclosed>) =
-    Draft(subject = prefixed("Fwd", mail.subject, "fwd?"), quote = quote(mail, body), files = files)
+    Draft(subject = prefixed("Fwd", mail.subject, "fwd?"), quote = quote(mail, body, styles = true), files = files)
 
 private fun prefixed(prefix: String, subject: String, same: String) =
     if (Regex("^\\s*($same)\\s*:", RegexOption.IGNORE_CASE).containsMatchIn(subject)) subject else "$prefix: $subject"
 
 /**
  * The earlier mail below the usual lines: in the language of the phone, with addresses instead of names, and
- * a date without the time. It keeps the look of the mail, and doesn't tell who got a Bcc.
+ * a date without the time. It doesn't tell who got a Bcc. With [styles] it keeps the whole look of the mail. They would
+ * also apply to what the user writes, so that gets [PLAIN_LOOK], and answers go without them.
  */
-internal fun quote(mail: Mail, body: MailBody, language: String = Locale.getDefault().language): String {
-    val all = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-    val html = if (!body.html) textHtml(body.text) else body.text
-        .let(::withoutHead)
-        .replace(Regex("<(script|style|title)\\b.*?(</\\1\\s*>|\\z)", all), "")
-        .replace(Regex("<!doctype[^<>]*>|</?(html|head|body)\\b[^<>]*>", all), "")
+internal fun quote(mail: Mail, body: MailBody, language: String = Locale.getDefault().language, styles: Boolean = false): String {
+    val html = when {
+        !body.html -> textHtml(body.text)
+        styles -> styled(body.text)
+        else -> withoutHead(body.text).replace(HIDDEN, "").replace(FRAME, "")
+    }
     val (title, from, to, date, subject) = when (language) {
         "cs" -> listOf("____________ Původní zpráva: ___________", "Od", "Komu", "Datum", "Předmět")
         "sk" -> listOf("____________ Pôvodná správa: ___________", "Od", "Komu", "Dátum", "Predmet")
@@ -131,7 +132,42 @@ internal fun quote(mail: Mail, body: MailBody, language: String = Locale.getDefa
         title, "> $from: ${mail.from.email}", "> $to: ${(mail.to + body.cc).joinToString(", ") { it.email }}",
         "> $date: ${time.get(Calendar.DAY_OF_MONTH)} $month ${time.get(Calendar.YEAR)}", "> $subject: ${mail.subject}", ">", "",
     )
-    return "<br>\n" + lines.joinToString("") { escape(it) + "<br>\n" } + html
+    val header = lines.joinToString("") { escape(it) + "<br>\n" }
+    return "<br>\n" + (if (hasStyles(html)) "<div$PLAIN_LOOK>$header</div>\n" else header) + html
+}
+
+private val ALL = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+private val HIDDEN = Regex("<(script|style|title)\\b.*?(</\\1\\s*>|\\z)", ALL)
+private val FRAME = Regex("<!doctype[^<>]*>|</?(html|head|body)\\b[^<>]*>", ALL)
+/** Finds comments too, because the styles in those are only for Outlook. */
+private val STYLE_OR_COMMENT = Regex("<!--(-?>|.*?(-->|\\z))|<style\\b[^<>]*>.*?</style\\s*>", ALL)
+private val BODY = Regex("<body\\b([^<>]*)>", RegexOption.IGNORE_CASE)
+private val LOOK = Regex("(?<![\\w-])(style|class|bgcolor|text)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"']+))", RegexOption.IGNORE_CASE)
+private val HEX = Regex("[0-9a-f]{6}", RegexOption.IGNORE_CASE)
+
+private const val PLAIN_LOOK = " style=\"margin:0;padding:8px;color:#000;background:#fff;font:16px sans-serif;text-align:left\""
+
+private fun hasStyles(html: String) = html.contains("<style", ignoreCase = true)
+
+/** The mail as a part of another one, with the styles from its head, and a div in place of its body. */
+private fun styled(html: String): String {
+    val rest = withoutHead(html)
+    // The same start, so what is missing is the head.
+    val start = html.commonPrefixWith(rest).length
+    val head = html.substring(start, start + html.length - rest.length)
+    val styles = STYLE_OR_COMMENT.each(head).map { it.group() }.filter { it.startsWith("<style", ignoreCase = true) }.joinToString("") { "$it\n" }
+    val look = BODY.find(rest)?.let { bodyLook(it.groupValues[1]) }.orEmpty()
+    // One that never ends would hide everything after it, also in the mail around it.
+    val content = rest.replace(HIDDEN) { if (it.groupValues[1].equals("style", ignoreCase = true) && it.groupValues[2].isNotEmpty()) it.value else "" }.replace(FRAME, "")
+    return styles + if (look.isEmpty()) content else "<div$look>$content</div>"
+}
+
+/** The [attributes] of a body, as those of a div. */
+private fun bodyLook(attributes: String): String {
+    val found = LOOK.findAll(attributes).associate { it.groupValues[1].lowercase() to (it.groupValues[2] + it.groupValues[3] + it.groupValues[4]).replace("\"", "&quot;") }
+    fun color(name: String) = found[name]?.let { if (HEX.matches(it)) "#$it" else it }
+    val style = listOfNotNull(color("bgcolor")?.let { "background-color:$it" }, color("text")?.let { "color:$it" }, found["style"]).joinToString(";")
+    return (if (style.isEmpty()) "" else " style=\"$style\"") + found["class"]?.let { " class=\"$it\"" }.orEmpty()
 }
 
 private fun withoutHead(html: String): String {
@@ -147,15 +183,18 @@ internal fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt
 
 private fun textHtml(text: String) = escape(text).replace("\r\n", "\n").replace("  ", "&nbsp; ").replace("\n", "<br>\n")
 
-internal fun Draft.html() = "<div>${textHtml(text)}</div>$quote"
+internal fun Draft.html() = "<div${if (hasStyles(quote)) PLAIN_LOOK else ""}>${textHtml(text)}</div>$quote"
+
+private val OWN = Regex("<div( style=[^<>]*)?>")
 
 /** The text and the quote of a draft that this app wrote, exactly as they were. Null if it may be from another app. */
 internal fun splitOwn(head: String, html: String): Pair<String, String>? {
     if (!DRAFT_ID.matches(messageId(head))) return null
     val rest = html.trimStart()
-    val end = rest.indexOf("</div>")
-    if (!rest.startsWith("<div>") || end < 0) return null
-    val text = rest.substring(5, end).replace(Regex("<br ?/?>(\r?\n)?"), "\n")
+    val start = OWN.matchAt(rest, 0)?.value?.length ?: return null
+    val end = rest.indexOf("</div>", start)
+    if (end < 0) return null
+    val text = rest.substring(start, end).replace(Regex("<br ?/?>(\r?\n)?"), "\n")
     return if ('<' in text) null else unescape(text) to rest.drop(end + 6)
 }
 
@@ -205,7 +244,7 @@ internal fun eml(from: Person, draft: Draft, now: Date = Date(), draftId: String
 
 /** Rough, but only for the few who read mail without HTML. */
 private fun htmlText(html: String) = unescape(
-    html.replace(Regex("\\s+"), " ").replace(Regex("<br\\b[^<>]*> ?|</(p|div|tr|li|h\\d)\\s*>|<blockquote\\b[^<>]*>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^<>]*>"), ""),
+    html.replace(HIDDEN, "").replace(Regex("\\s+"), " ").replace(Regex("<br\\b[^<>]*> ?|</(p|div|tr|li|h\\d)\\s*>|<blockquote\\b[^<>]*>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^<>]*>"), ""),
 ).trim()
 
 /** Text in plain letters and lines of at most 76 characters. */

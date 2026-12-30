@@ -80,6 +80,26 @@ class DraftTest {
         assertEquals("a" to "<blockquote>b</blockquote>", splitQuote("a<blockquote>b</blockquote>"))
     }
 
+    @Test fun forwardsKeepTheLookOfTheMail() {
+        val html = "<!DOCTYPE html><html><head><title>t</title><!--[if mso]><style>p{color:blue}</style><![endif]--><!--[if !mso]><!--><style>i{}</style><!--<![endif]-->" +
+            "<style type='text/css'><!-- @media (max-width:480px){p{color:red}} --></style></head>" +
+            "<body bgcolor=1B2838 text='white' class=\"x\" style='font-family:\"A\"'><script>s</script><style>b{}</style><p>Ahoj</p><style>u{}</body></html>"
+        val draft = forward(mail, body.copy(text = html), emptyList()).copy(text = "Hi\nthere")
+        val copy = "<style>i{}</style>\n<style type='text/css'><!-- @media (max-width:480px){p{color:red}} --></style>\n" +
+            "<div style=\"background-color:#1B2838;color:white;font-family:&quot;A&quot;\" class=\"x\"><style>b{}</style><p>Ahoj</p></div>"
+        assertTrue(draft.quote, draft.quote.endsWith("</div>\n$copy"))
+        // Neither the text nor the lines above the mail take on its look.
+        assertEquals(2, draft.html().split("color:#000;background:#fff").size - 1)
+        val sent = eml(me, draft, draftId = draftId("1", "2")).decodeToString()
+        assertEquals("Hi\nthere" to draft.quote, splitOwn(sent.substringBefore("\r\n\r\n"), draft.html()))
+        assertFalse("max-width" in sent.substringAfter("text/plain").substringBefore("text/html"))
+        val found = forwarded("Fwd: x", MailBody(true, draft.html(), emptyList(), emptyList()))!!
+        assertEquals(listOf(Person("", jana.email), "Oběd", copy), listOf(found.from, found.subject, found.text))
+        assertTrue(found.comment, found.comment.endsWith("Hi<br>\nthere"))
+        // Without styles there is nothing to protect the text from.
+        assertEquals("<div>a</div><br>\n", forward(mail, body.copy(text = "<p>x</p>"), emptyList()).copy(text = "a").html().take(17))
+    }
+
     @Test fun quotesLikeCentrum() {
         val sent = mail.copy(subject = "a < b", time = 1_783_000_000_000)
         val copied = body.copy(cc = listOf(jana), bcc = listOf(Person("", "secret@example.com")))

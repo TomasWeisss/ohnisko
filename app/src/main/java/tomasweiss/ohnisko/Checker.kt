@@ -51,8 +51,17 @@ class Checker(private val context: Context, private val api: Api, private val se
         if (!settings.signedIn) return@withLock
         val folders = api.folders()
         val inbox = folders.firstOrNull { it.system == INBOX } ?: throw Problem(R.string.no_folder, INBOX)
+        val bulk = folders.firstOrNull { it.system == BULK }
+        createChannels(bulk)
         // ponytail: more than 50 new mails between two checks get no notification, page through if that ever happens
         val page = api.mails(inbox.id)
+        val bulkPage = try {
+            bulk?.let { api.mails(it.id) }.orEmpty()
+        } catch (e: IOException) {
+            // The inbox matters more.
+            Log.w("Ohnisko", "Couldn't check bulk mail", e)
+            emptyList()
+        }
         val lessons = settings.lessons() ?: fetchLessons(folders)
         val current = inboxNow(page, lessons.inbox)
         val filter = SpamFilter(settings.lessonSpam, current, lessons.known + settings.trusted, KnownSpam.shipped)
@@ -61,8 +70,10 @@ class Checker(private val context: Context, private val api: Api, private val se
         val before = settings.checked
         // Older mail moves up when others are removed, and moved mail gets a new id. An hour allows for slow delivery.
         val since = settings.lastCheck - 3_600_000
-        val new = page.filter { !it.seen && it.id !in before.orEmpty() && it.time > since && it.key !in cleared }
-        checkSenders(new)
+        fun List<Mail>.arrived() = filter { !it.seen && it.id !in before.orEmpty() && it.time > since }
+        val new = page.arrived().filter { it.key !in cleared }
+        val newBulk = bulkPage.arrived()
+        checkSenders(new + newBulk)
         val doubted = settings.doubted + settings.unconfirmed
         val suspects = current.filter { it.key !in cleared }.mapNotNull { mail -> filter.judge(mail, mail.key in doubted).reason?.let { Caught(mail, it) } }
         val spam = suspects.map { it.mail }.filter { it in new }
@@ -82,13 +93,14 @@ class Checker(private val context: Context, private val api: Api, private val se
                 suspects.filter { !move || it.mail !in spam } +
                     olderSuspects(old, reach, cleared, settings.trusted, doubted)
             }
-            settings.checked = before.orEmpty() + new.map { it.id }
+            settings.checked = before.orEmpty() + (new + newBulk).map { it.id }
             settings.lastCheck = System.currentTimeMillis()
         }
-        Log.i("Ohnisko", "${current.size} in the inbox with ${suspects.size} spam, ${new.size} new with ${spam.size} spam")
+        Log.i("Ohnisko", "${current.size} in the inbox with ${suspects.size} spam, ${new.size} new with ${spam.size} spam, ${newBulk.size} new bulk")
         if (before != null) {
             (new - spam.toSet()).forEach { notify(it, MAIL_CHANNEL, session) }
-            if (!move) spam.forEach { notify(it, SUSPECT_CHANNEL, session) }
+            val bulkSpam = suspects(newBulk)
+            newBulk.filter { it.id !in bulkSpam }.forEach { notify(it, BULK_CHANNEL, session) }
         }
     }
 
@@ -185,14 +197,18 @@ class Checker(private val context: Context, private val api: Api, private val se
         return Lessons(inbox, known).also { settings.during(session) { settings.saveLessons(it) } }
     }
 
+    /** The one for [bulk] mail is called like its folder. */
+    private fun createChannels(bulk: Folder?) {
+        notifications.createNotificationChannel(NotificationChannel(MAIL_CHANNEL, context.getString(R.string.new_mail), NotificationManager.IMPORTANCE_DEFAULT))
+        if (bulk != null) notifications.createNotificationChannel(NotificationChannel(BULK_CHANNEL, bulk.name, NotificationManager.IMPORTANCE_LOW))
+        // Suspected spam had its own in earlier versions.
+        notifications.deleteNotificationChannel("suspect")
+    }
+
     private suspend fun notify(mail: Mail, channel: String, session: Int) {
         val preview = previews.get(mail)
         val open = Intent().setClassName(context, OPEN_ALIAS).putExtra(OPEN_MAIL, mail.toJson().toString()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val id = mail.id.hashCode()
-        notifications.createNotificationChannels(listOf(
-            NotificationChannel(MAIL_CHANNEL, context.getString(R.string.new_mail), NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(SUSPECT_CHANNEL, context.getString(R.string.suspected_spam), NotificationManager.IMPORTANCE_MIN),
-        ))
         val notification = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_logo)
             .setContentTitle(if (mail.key in settings.doubted) context.getString(R.string.doubted_from, mail.from.label) else mail.from.label.ifEmpty { context.getString(R.string.unknown_sender) })
@@ -209,7 +225,7 @@ class Checker(private val context: Context, private val api: Api, private val se
     fun askToSignIn() = settings.during(settings.session) {
         // The user signed out on purpose.
         if (settings.email.isEmpty()) return@during
-        notifications.createNotificationChannel(NotificationChannel(MAIL_CHANNEL, context.getString(R.string.new_mail), NotificationManager.IMPORTANCE_DEFAULT))
+        createChannels(null)
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         notifications.notify(
             0,
@@ -229,7 +245,7 @@ class Checker(private val context: Context, private val api: Api, private val se
         const val OPEN_ALIAS = "tomasweiss.ohnisko.OpenMail"
         private const val LESSON_PAGES = 6
         private const val MAIL_CHANNEL = "mail"
-        private const val SUSPECT_CHANNEL = "suspect"
+        private const val BULK_CHANNEL = "bulk"
     }
 }
 

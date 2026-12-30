@@ -198,12 +198,17 @@ private fun SignIn(state: MailState, onSignIn: (String, String) -> Unit) {
     val password = remember { TextFieldState() }
     val ready = '@' in email && password.text.isNotEmpty() && !state.loading
     val focus = LocalFocusManager.current
+    var foreign by remember { mutableStateOf<String?>(null) }
     val submit = {
         if (ready) {
             // Or the search field would get it next, and keep the keyboard open.
             focus.clearFocus()
-            onSignIn(email, password.text.toString())
+            foreign = foreignDomain(email)
+            if (foreign == null) onSignIn(email, password.text.toString())
         }
+    }
+    foreign?.let { domain ->
+        Confirm(stringResource(R.string.foreign_title), stringResource(R.string.foreign_about, domain), stringResource(R.string.foreign_send), { foreign = null }) { onSignIn(email, password.text.toString()) }
     }
     Column(
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 96.dp),
@@ -230,3 +235,12 @@ private fun SignIn(state: MailState, onSignIn: (String, String) -> Unit) {
         Button(onClick = submit, enabled = ready) { Text(stringResource(if (state.loading) R.string.signing_in else R.string.sign_in)) }
     }
 }
+
+/** Well-known mail that isn't Centrum's, which must not get the password of such an account by mistake. */
+private val FOREIGN = setOf(
+    "seznam.cz", "email.cz", "post.cz", "azet.sk", "gmail.com", "googlemail.com", "outlook.com", "outlook.cz", "hotmail.com", "live.com", "msn.com",
+    "yahoo.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "gmx.com", "gmx.net", "gmx.de", "zoznam.sk",
+)
+
+/** The domain of [email] if it surely has no account at Centrum. Companies can have their own domains there, so others are fine. */
+internal fun foreignDomain(email: String) = email.trim().lowercase().substringAfterLast('@', "").takeIf { it in FOREIGN }

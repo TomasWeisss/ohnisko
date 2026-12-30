@@ -37,7 +37,8 @@ class Api(private val settings: Settings) {
         val answer = try {
             withContext(Dispatchers.IO) { request("POST", "$MOBILE/user/login", Payload(JSONObject().put("email", email).put("password", password)), null, ::text) }
         } catch (e: HttpError) {
-            throw if (e.code in 400..404) SignInFailed() else e
+            // Centrum answers 403 to a wrong password, and 401 if it wants a second factor. Anything else is a problem of the server, which must not delete the saved one.
+            throw if (e.code == 401 || e.code == 403) SignInFailed() else e
         }
         return JSONObject(answer).optString("token").ifEmpty { throw SignInFailed() }
     }

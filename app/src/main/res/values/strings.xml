@@ -46,6 +46,9 @@
     <string name="sign_in">Sign in</string>
     <string name="signing_in">Signing in…</string>
     <string name="sign_in_about">Sign in with your Centrum account. The password is stored encrypted on this phone and only sent to Centrum.</string>
+    <string name="foreign_title">This isn\'t a Centrum address</string>
+    <string name="foreign_about">Ohnisko only works with Centrum accounts. If you go on, the password for your %s account is sent to Centrum.</string>
+    <string name="foreign_send">Send anyway</string>
     <string name="email">Email</string>
     <string name="password">Password</string>
 

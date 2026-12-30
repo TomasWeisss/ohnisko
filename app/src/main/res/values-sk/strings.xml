@@ -46,6 +46,9 @@
     <string name="sign_in">Prihlásiť sa</string>
     <string name="signing_in">Prihlasovanie…</string>
     <string name="sign_in_about">Prihláste sa účtom Centrum. Heslo je v telefóne uložené zašifrované a posiela sa iba Centru.</string>
+    <string name="foreign_title">Toto nie je adresa Centra</string>
+    <string name="foreign_about">Ohnisko funguje iba s účtami Centrum. Ak budete pokračovať, heslo k vášmu účtu na %s sa pošle Centru.</string>
+    <string name="foreign_send">Napriek tomu poslať</string>
     <string name="email">E-mail</string>
     <string name="password">Heslo</string>
 

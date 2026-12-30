@@ -6,7 +6,7 @@ Everything stays on your phone unless the app says otherwise.
 
 Not made by, connected to or approved by Centrum or Economia.
 
-- In Czech, Slovak and English. It follows the languages of the phone, and since Android 13 it can have its own in *Settings > Apps > Ohnisko > Language*. The names of folders come from Centrum.
+- In Czech, Slovak and English. It follows the languages of the phone, and it can have its own in *Settings > Apps > Ohnisko > Language*. The names of folders come from Centrum.
 - Signing in to a new account starts a short setup. It offers to check the whole inbox for spam in the background, asks about logos, pictures and conversations, and ends at the suspected spam.
 - New mail is checked about every 15 minutes, which is the most Android allows. It is filtered first, so neither spam nor suspected spam notifies. Bulk mail that Centrum sorts out has its own silent notifications.
 - The filter knows common tricks such as disguised letters or posing as a well-known company, and learns from what you mark, the inbox and the people you wrote to. Nothing leaves the phone except requests to Centrum, unless you turn on pictures or logos.
@@ -28,6 +28,10 @@ Not made by, connected to or approved by Centrum or Economia.
 It uses an undocumented API of Centrum, see `Api.kt`, so it can break at any time.
 
 Not there yet: formatted text, contacts from the phone, several accounts, faster notifications.
+
+## Install
+
+Needs Android 13 or newer. Get the APK from the [newest release](https://github.com/TomasWeisss/ohnisko/releases/latest).
 
 ## Build
 

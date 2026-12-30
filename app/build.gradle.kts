@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "tomasweiss.ohnisko"
-        minSdk = 31
+        minSdk = 33
         targetSdk = 37
         // 2026.52.3 becomes 202652003. Android only installs updates whose code is not lower.
         versionCode = Regex("""^(\d{4})\.(\d{1,2})\.(\d{1,3})(-|$)""").find(appVersion)?.destructured

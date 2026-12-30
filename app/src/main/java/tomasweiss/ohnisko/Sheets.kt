@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
-import android.os.Build
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.View.MeasureSpec
@@ -195,7 +194,7 @@ class Sheet(context: Context, enclosed: (String, String) -> ByteArray?) : WebVie
             loadWithOverviewMode = true
             builtInZoomControls = true
             displayZoomControls = false
-            if (Build.VERSION.SDK_INT >= 33) isAlgorithmicDarkeningAllowed = true
+            isAlgorithmicDarkeningAllowed = true
         }
         webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {

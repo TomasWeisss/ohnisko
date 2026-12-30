@@ -1,7 +1,6 @@
 package tomasweiss.ohnisko
 
 import android.Manifest
-import android.os.Build
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -126,7 +125,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onLabe
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    LaunchedEffect(Unit) { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
     LifecycleStartEffect(Unit) {
         vm.catchUp()
         onStopOrDispose {}

@@ -1,10 +1,13 @@
 package tomasweiss.ohnisko
 
+import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.scale
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -18,6 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** [width] and [height] are relative to the circle, and can be larger than it. */
 class Logo(val image: ImageBitmap, val width: Float, val height: Float, val background: Color)
@@ -25,12 +31,21 @@ class Logo(val image: ImageBitmap, val width: Float, val height: Float, val back
 /**
  * Website icons of senders, from DuckDuckGo. It is told the domain and nothing else, and the sender learns nothing.
  * They are kept in [dir] for a month, so each domain is rarely asked for. Only for the main thread.
+ * The sender chose the icon, so only a [Decoder] reads it, and what is kept is a new picture made of its pixels.
  */
-class Logos(private val dir: File) {
+class Logos(private val context: Context) {
+    private val dir = File(context.cacheDir, "icons")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Each decoder has a process of its own, so not too many at once. */
+    private val turns = Semaphore(2)
     private val loaded = mutableMapOf<String, Deferred<Logo?>>()
     /** How often [clear] was used. */
     private var clears = 0
+
+    init {
+        // Earlier versions kept the icons here as they came.
+        scope.launch { File(context.cacheDir, "logos").deleteRecursively() }
+    }
 
     suspend fun get(domain: String): Logo? = try {
         loaded.getOrPut(domain) { clears.let { now -> scope.async { load(domain, now) } } }.await()
@@ -59,11 +74,11 @@ class Logos(private val dir: File) {
         file.writeBytes(icon)
     }
 
-    private fun load(domain: String, clears: Int): Logo? {
+    private suspend fun load(domain: String, clears: Int): Logo? {
         // Empty when there is no icon.
         val file = File(dir, domain)
         if (System.currentTimeMillis() - file.lastModified() > 30 * 24 * 3_600_000L) {
-            save(file, download(domain), clears)
+            save(file, redrawn(download(domain)), clears)
         }
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, size)
@@ -79,6 +94,19 @@ class Logos(private val dir: File) {
         return Logo(icon.asImageBitmap(), icon.width * scale, icon.height * scale, Color(fit.background))
     }
 
+    /** Empty if [icon] can't be shown. */
+    private suspend fun redrawn(icon: ByteArray): ByteArray {
+        if (icon.isEmpty()) return icon
+        val file = File.createTempFile("icon", null, context.cacheDir)
+        try {
+            file.writeBytes(icon)
+            val image = turns.withPermit { Decoder.open(context, file)?.use { it.page(0, SIZE, SIZE * SIZE) } } ?: return ByteArray(0)
+            return ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun download(domain: String): ByteArray {
         val http = URL("https://icons.duckduckgo.com/ip3/$domain.ico").openConnection() as HttpURLConnection
         try {
@@ -87,13 +115,19 @@ class Logos(private val dir: File) {
             // The usual one names the phone's model.
             http.setRequestProperty("User-Agent", "Mozilla/5.0")
             return when (val code = http.responseCode) {
-                200 -> http.inputStream.use { it.readBytes() }
+                200 -> http.inputStream.use { it.readNBytes(MAX_BYTES + 1) }.let { if (it.size > MAX_BYTES) ByteArray(0) else it }
                 404 -> ByteArray(0)
                 else -> throw IOException("No icon, error $code")
             }
         } finally {
             http.disconnect()
         }
+    }
+
+    private companion object {
+        /** In pixels, more than any screen needs for a circle this small. */
+        const val SIZE = 256
+        const val MAX_BYTES = 1_000_000
     }
 }
 

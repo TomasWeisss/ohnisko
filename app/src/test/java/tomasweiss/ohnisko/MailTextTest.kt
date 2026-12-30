@@ -34,7 +34,7 @@ class MailTextTest {
     fun pageIgnoresTheMailsOwnViewport() {
         val page = mailPage(MailBody(true, "<META content='width=device-width, initial-scale=1.0' name='viewport'><meta charset=\"utf-8\"><p>viewport</p>", emptyList(), emptyList()), pictures = true)
         assertFalse("initial-scale" in page)
-        assertTrue("<meta charset=\"utf-8\"><p>viewport</p>" in page)
+        assertTrue("charset=\"utf-8\"><p>viewport</p>" in page)
     }
 
     @Test
@@ -44,6 +44,23 @@ class MailTextTest {
             val page = mailPage(MailBody(true, mail, emptyList(), emptyList()), pictures)
             assertFalse(page, Regex("<(link|iframe)", RegexOption.IGNORE_CASE).containsMatchIn(page))
         }
+    }
+
+    @Test
+    fun pageNeverSendsTheReaderOn() {
+        val on = "http-equiv=refresh content='4;url=https://a.example'>"
+        for (mail in listOf("<meta $on", "<META\n$on", "<meta/$on", "<meta a='>' $on", "<me<meta name=viewport>ta $on")) {
+            val page = mailPage(MailBody(true, mail, emptyList(), emptyList()), pictures = true)
+            // Only the first one counts, and the very first tag is the app's own.
+            assertTrue(page, Regex("<meta", RegexOption.IGNORE_CASE).findAll(page).drop(2).all { page.startsWith("<meta http-equiv=x", it.range.first) })
+            assertTrue(page, "<meta http-equiv=x" in page)
+        }
+    }
+
+    @Test
+    fun passwordsOfOtherProvidersNeedAYes() {
+        assertEquals("gmail.com", foreignDomain(" Jan@Gmail.com "))
+        for (email in listOf("jan@centrum.cz", "jan@atlas.cz", "jan@volny.cz", "jan@centrum.sk", "jan@company.example", "jan")) assertEquals(null, foreignDomain(email))
     }
 
     @Test

@@ -567,7 +567,7 @@ internal fun mailPage(body: MailBody, pictures: Boolean): String {
     val rules = "default-src 'none'; img-src $from; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; upgrade-insecure-requests"
     val head = "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"$rules\"><meta name=\"viewport\" content=\"width=device-width\"><style>$STYLE${if (pictures) "" else BLOCKED}</style>"
     // Comes last, because taking something out of the mail could put a new tag together.
-    return head + if (body.html) fullWidth(body.text.replace(VIEWPORT, "")).replace(CONNECTS, "<x-$1") else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
+    return head + if (body.html) fullWidth(body.text.replace(VIEWPORT, "")).replace(CONNECTS, "<x-$1").replace(META, "<meta http-equiv=x") else "<div style=\"white-space:pre-wrap\">${linked(body.text)}</div>"
 }
 
 /**
@@ -575,6 +575,12 @@ internal fun mailPage(body: MailBody, pictures: Boolean): String {
  * hide one in its srcdoc. Both show nothing here anyway, so they become tags that mean nothing.
  */
 private val CONNECTS = Regex("<(link|iframe)", RegexOption.IGNORE_CASE)
+
+/**
+ * A mail can send the reader on to a website after some time, and if they touched the mail shortly before, that looks like a tap on a link.
+ * Of two attributes with the same name only the first counts, so this turns it off, but keeps what the tag says about colours.
+ */
+private val META = Regex("<meta(?=[\\s/>])", RegexOption.IGNORE_CASE)
 
 /** With a scale of its own, a wide mail would not be zoomed out to fit. */
 private val VIEWPORT = Regex("<meta\\b(?>[^<>]*?\\bviewport\\b)[^<>]*>", RegexOption.IGNORE_CASE)

@@ -32,20 +32,9 @@ android {
         isMinifyEnabled = true
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        // The release workflow replaces this signature, so that no Gradle plugin or library ever gets near the real key.
         // Installs over a debug build and keeps its data. Debug builds are many times slower, because Android compiles nothing in them ahead.
         signingConfig = signingConfigs.getByName("debug")
-    }
-
-    // Set by the release workflow.
-    System.getenv("KEYSTORE_FILE")?.let { keystore ->
-        val password = System.getenv("KEYSTORE_PASSWORD")
-        signingConfigs.create("release") {
-            storeFile = file(keystore)
-            storePassword = password
-            keyAlias = "release"
-            keyPassword = password
-        }
-        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
     }
 
     androidResources {

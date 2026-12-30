@@ -46,6 +46,14 @@ Debug builds stutter, because Android compiles nothing in them ahead. A release 
 
 Every push to `main` builds a signed APK and publishes it as a GitHub release, see `.github/workflows/release.yml`. Work happens on `dev`. A build made here can't replace a published release that is already installed, or the other way round. With `-PidSuffix=.test` it is installed next to it.
 
+Gradle only accepts libraries and plugins with a checksum in `gradle/verification-metadata.xml`. After changing the version of any, look at what is new, and then add its checksums. With an empty Gradle cache, or it misses files that are already here:
+
+```
+GRADLE_USER_HOME=$(mktemp -d) ./gradlew --write-verification-metadata sha256 testDebugUnitTest assembleRelease assembleDebug lintDebug
+```
+
+This only adds the file of `com.android.tools.build:aapt2` for the system it runs on, but the release needs the one for Linux.
+
 Spammers change domains every few weeks, so before a release update the list from what you marked on a phone, with a debug build installed (`./gradlew installDebug`):
 
 ```

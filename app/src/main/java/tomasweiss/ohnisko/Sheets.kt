@@ -12,6 +12,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.view.Window
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -175,6 +176,12 @@ class Sheet(context: Context, enclosed: (String, String) -> ByteArray?) : WebVie
     var onLost: () -> Unit = {}
     private var lost = false
     private var zoomed = false
+    /** A picture is missing because its server could not be reached. */
+    private var incomplete = false
+    private var retried = false
+    /** Where the page was, and how high, while it loads again. */
+    private var place: Int? = null
+    private var held = 0
 
     init {
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
@@ -202,6 +209,37 @@ class Sheet(context: Context, enclosed: (String, String) -> ByteArray?) : WebVie
                 return true
             }
 
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                // Without permission for pictures, they are meant to fail.
+                if (request.isForMainFrame || settings.blockNetworkLoads || error.errorCode !in UNREACHABLE) return
+                incomplete = true
+                if (retried) return
+                retried = true
+                val failed = page
+                postDelayed({
+                    // Loading it again would also undo the zoom.
+                    if (isAttachedToWindow && !lost && !zoomed && page == failed) {
+                        incomplete = false
+                        place = scrollY
+                        held = height
+                        reload()
+                    }
+                }, RETRY_DELAY)
+            }
+
+            // Loading again starts at the top.
+            override fun onPageCommitVisible(view: WebView, url: String?) { place?.let { scrollTo(0, it) } }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                // Only now it surely has its full height. Not if the user has scrolled meanwhile.
+                place?.let { if (scrollY == 0) scrollTo(0, it) }
+                place = null
+                if (held > 0) {
+                    held = 0
+                    requestLayout()
+                }
+            }
+
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 // A mail that crashes it would only do that again.
                 if (detail.didCrash()) return false
@@ -215,6 +253,12 @@ class Sheet(context: Context, enclosed: (String, String) -> ByteArray?) : WebVie
         }
     }
 
+    /** Doesn't shrink while it loads again, or what is around it would scroll. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (measuredHeight < held) setMeasuredDimension(measuredWidth, held)
+    }
+
     /** Whether it is as high as its text, or scrolls by itself. */
     fun fit(whole: Boolean) {
         // Also tells it to ignore heights in percent of the screen, or the mail could grow forever.
@@ -226,7 +270,8 @@ class Sheet(context: Context, enclosed: (String, String) -> ByteArray?) : WebVie
     fun reset(): Boolean {
         onLink = {}
         (parent as? ViewGroup)?.removeView(this)
-        if (lost || zoomed) return false
+        // Opened again, an incomplete one should load its pictures again.
+        if (lost || zoomed || incomplete) return false
         scrollTo(0, 0)
         return true
     }
@@ -235,7 +280,18 @@ class Sheet(context: Context, enclosed: (String, String) -> ByteArray?) : WebVie
         if (this.page == page) return
         this.page = page
         photo = null
+        incomplete = false
+        retried = false
+        place = null
+        held = 0
         settings.blockNetworkLoads = !pictures
         loadDataWithBaseURL(null, page, "text/html", "utf-8", null)
+    }
+
+    private companion object {
+        /** Milliseconds. */
+        const val RETRY_DELAY = 2000L
+        /** Errors that may be gone a moment later. */
+        val UNREACHABLE = setOf(WebViewClient.ERROR_HOST_LOOKUP, WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT, WebViewClient.ERROR_IO)
     }
 }

@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -21,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -54,8 +59,11 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 
 private const val REPOSITORY = "https://github.com/TomasWeisss/ohnisko"
 
@@ -171,13 +179,7 @@ fun Suspects(suspects: List<Caught>, older: Int?, vm: MailViewModel, onOpen: (Ma
 @Composable
 fun Page(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = {
-        LargeFlexibleTopAppBar(
-            title = { Text(title) }, navigationIcon = { SmallIcon(R.drawable.ic_back, stringResource(R.string.back), onClose) }, scrollBehavior = scroll,
-            // Its usual colour is the one of the rows that scroll below it.
-            colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
-        )
-    }) { padding ->
+    Scaffold(Modifier.nestedScroll(scroll.nestedScrollConnection), topBar = { TitleBar(title, scroll.state, onClose) }) { padding ->
         val direction = LocalLayoutDirection.current
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -187,6 +189,43 @@ fun Page(title: String, onClose: () -> Unit, content: LazyListScope.() -> Unit) 
             ),
             content = content,
         )
+    }
+}
+
+/** Its one title shrinks and moves next to the back button. Material's own bar fades between two titles instead. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TitleBar(title: String, state: TopAppBarState, onClose: () -> Unit) {
+    val large = MaterialTheme.typography.displaySmall
+    val smallScale = MaterialTheme.typography.titleLarge.fontSize.value / large.fontSize.value
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Layout(
+            content = {
+                SmallIcon(R.drawable.ic_back, stringResource(R.string.back), onClose)
+                Text(title, style = large, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+            },
+            modifier = Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).clipToBounds(),
+        ) { (backButton, text), constraints ->
+            val margin = 16.dp.roundToPx()
+            val row = 64.dp.roundToPx()
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val back = backButton.measure(loose)
+            val name = text.measure(loose.copy(maxWidth = (constraints.maxWidth - 2 * margin).coerceAtLeast(0)))
+            state.heightOffsetLimit = -(name.height + 12.dp.roundToPx()).toFloat()
+            val shrunk = state.collapsedFraction
+            val scale = lerp(1f, smallScale, shrunk)
+            layout(constraints.maxWidth, row + (state.heightOffset - state.heightOffsetLimit).roundToInt()) {
+                val backX = 4.dp.roundToPx()
+                back.place(backX, (row - back.height) / 2)
+                name.placeWithLayer(0, 0) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = lerp(margin.toFloat(), (backX + back.width + 4.dp.roundToPx()).toFloat(), shrunk)
+                    translationY = lerp(row.toFloat(), (row - name.height * smallScale) / 2, shrunk)
+                }
+            }
+        }
     }
 }
 

@@ -58,7 +58,12 @@ class Previews(private val context: Context, private val api: Api) {
 
 /** How [text] starts, on one line. Leaves out the ">" of quotes, styles that some senders leave in plain text, and the invisible characters of newsletters. */
 internal fun firstWords(text: String) = text.replace(Regex("(?m)^[ \\t]*>[> \\t]*"), "").replace(Regex("(?<![^\\s{}])[^\\s{}]++\\s*\\{[^{}:]*:[^{}]*(\\}|\\z)"), "")
-    .replace(Regex("[\\p{Cf}\\u034f\\ufffc]"), "").replace(Regex("[\\s\\p{Z}]+"), " ").trim().take(200)
+    .replace(Regex("[\\p{Cf}\\u034f\\ufffc]"), "").replace(Regex("[\\s\\p{Z}]+"), " ").let(::withoutLines).take(200)
+
+/** Lines that senders draw out of characters, such as *****. Not when they touch other text, as in ******1234. */
+private val DRAWN = Regex("(?<!\\S)([-*=_~#+•–—─━═])(?: ?\\1){4,}+(?!\\S)")
+
+internal fun withoutLines(text: String) = text.replace(DRAWN, "").replace(Regex(" {2,}"), " ").trim()
 
 @Composable
 fun preview(mail: Mail): String {
@@ -79,9 +84,9 @@ private val HEADER = Regex(
 internal fun shortPreview(mail: Mail): Short {
     // Without a line around them they could be ordinary text.
     val header = HEADER.findAll(mail.preview).firstOrNull { it.groupValues[1].isNotEmpty() || FORWARDED.containsMatchIn(mail.subject) && it.groupValues[2].isNotBlank() }
-        ?: return Short(mail.preview, true)
+        ?: return Short(withoutLines(mail.preview), true)
     val before = mail.preview.take(header.range.first).trim()
-    if (before.isNotEmpty()) return Short(before, true)
+    if (before.isNotEmpty()) return Short(withoutLines(before), true)
     val from = header.groupValues[2].trim(' ', '>')
     val name = from.replace(Regex("[<\\[(].*"), "").trim(' ', '"').ifEmpty { from.trim('<', ' ') }
     return Short(name, false)

@@ -14,6 +14,15 @@ class MailTextTest {
     }
 
     @Test
+    fun previewWithoutDrawnLines() {
+        val stars = "*".repeat(71)
+        assertEquals("From epic journeys to cosy crafting", withoutLines("$stars From epic journeys to cosy crafting $stars"))
+        assertEquals("a b", withoutLines("===== a - - - - - - b -----"))
+        assertEquals("", withoutLines(stars))
+        for (text in listOf("Card ************1234", "*** Sale ***", "a - b", "Wait.......")) assertEquals(text, withoutLines(text))
+    }
+
+    @Test
     fun previewKeepsOrdinaryText() {
         for (text in listOf("a < b, I <3 it", "Jan <jan@a.example> wrote", "See <https://a.example/x> now", "two  spaces")) assertEquals(text, plainPreview(text))
     }

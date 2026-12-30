@@ -607,8 +607,11 @@ private const val STYLE =
     // Grows with wide mail, or that would have no right margin. Long links must not make it grow, but in tables they would break after every letter.
     "html{width:fit-content;min-width:100%}body{font-family:sans-serif;overflow-wrap:anywhere;margin:16px}table{overflow-wrap:break-word}" +
         "img{max-width:100%}" +
-        // Without the maximum, wide lines made of a single dot would become squares. Cropped pictures keep their height.
-        "img:not([style*=object-fit]){height:auto;max-height:attr(height px,none)}" +
+        // Without the ratio or the maximum, wide lines made of a single dot would become squares. A maximum would squash pictures that the
+        // mail widens, so it is only for those without a ratio. Cropped pictures keep their height.
+        "img:not([style*=object-fit]){height:auto}" +
+        "img:not([style*=object-fit],[style*='height:auto'],[style*='height: auto']){aspect-ratio:attr(width type(<number>))/attr(height type(<number>))}" +
+        "img:is(:not([width]),[width$='%'],[width$=px]):not([style*=object-fit],[style*='height:auto'],[style*='height: auto']){max-height:attr(height px,none)}" +
         // In a table the percentage lets small icons and spacers shrink to nothing.
         "img:not([style*=width]){min-width:min(attr(width px,0px),100px)}" +
         // Chrome shows ::before only for pictures that didn't load. The box covers its broken icon.

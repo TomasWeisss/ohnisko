@@ -193,7 +193,13 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onLabe
                         val selected = folder.id == state.folder?.id
                         DrawerItem(
                             folder.name, folder.icon(selected), selected, Modifier.padding(start = 16.dp * folder.level.coerceIn(0, 4)),
-                            count = if (folder.isJunk) folder.count else folder.unread, quiet = folder.isJunk,
+                            count = when {
+                                folder.isJunk -> folder.count
+                                // Centrum already counts those that replace one of its own.
+                                folder.system == DRAFTS -> folder.count + vm.drafts.count { it.original == null }
+                                else -> folder.unread
+                            },
+                            quiet = folder.isJunk || folder.system == DRAFTS,
                         ) {
                             typed = ""
                             vm.openFolder(folder)

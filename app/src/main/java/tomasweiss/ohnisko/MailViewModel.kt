@@ -808,6 +808,8 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         // Also takes what was uploaded back out, if the draft was sent or discarded meanwhile.
         suspend fun arrived(version: String, mail: Mail) {
             val old = change { it.with(mail.id, Upload(version, Upload.State.STORED)) } ?: return trash(mail.id)
+            // Otherwise the old one still counts for it, until that is in the trash.
+            if (old.original == null) quietly { countAgain() }
             _state.update { s ->
                 if (s.folder?.system != DRAFTS || s.search.isNotEmpty()) s
                 else s.copy(mails = listOf(mail) + s.mails.filter { it.id != mail.id && it.id != old.original })
@@ -852,7 +854,17 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private suspend fun showDrafts() { drafts = withContext(Dispatchers.IO) { settings.drafts }.filter { it.id !in sending } }
 
-    private suspend fun trash(id: String) = api.move(listOf(id), folder(TRASH).id)
+    /** For drafts. */
+    private suspend fun trash(id: String) {
+        api.move(listOf(id), folder(TRASH).id)
+        quietly { countAgain() }
+    }
+
+    /** Loads how much is in each folder, without the mail. */
+    private suspend fun countAgain() {
+        val folders = api.folders()
+        _state.update { s -> s.copy(folders = folders, folder = folders.firstOrNull { it.id == s.folder?.id } ?: s.folder) }
+    }
 
     /** Centrum's API doesn't know the user's name, but their last sent mail does. */
     private suspend fun me(): Person {
@@ -941,6 +953,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             settings.dropLessons()
         }
         gone(mails, count(R.plurals.moved_to_trash, mails.size))
+        quietly { countAgain() }
     }
 
     fun emptyTrash() = run {

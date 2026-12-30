@@ -31,6 +31,12 @@ class PicturesTest {
         assertFalse(early.showsPictures(friend) || early.showsLogo(friend))
     }
 
+    @Test fun waitForTheCheckOfTheSender() {
+        val on = state.copy(allPictures = true, pictureSenders = setOf("friend@example.com"))
+        assertFalse(on.copy(checking = setOf("1")).showsPictures(friend))
+        assertTrue(on.copy(checking = setOf("2")).showsPictures(friend))
+    }
+
     @Test fun knowsPicturesThatCameWithTheMail() {
         val url = "https://mailapi.centrum.cz/download/0000ab12/1.1.2"
         assertEquals("0000ab12" to "1.1.2", enclosedPicture(url))

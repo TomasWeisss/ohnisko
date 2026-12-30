@@ -108,6 +108,8 @@ data class MailState(
     val doubted: Set<String> = emptySet(),
     /** The [Mail.key]s of mails whose sender nothing confirms. */
     val unconfirmed: Set<String> = emptySet(),
+    /** The [Mail.id]s of opened mails whose sender is still being checked. */
+    val checking: Set<String> = emptySet(),
     val moveSpam: Boolean = false,
     val allPictures: Boolean = false,
     val logos: Boolean = false,
@@ -129,7 +131,7 @@ data class MailState(
     /** Without what only the pages above the list show, so that the list can stay as it is when just that changes. */
     fun forList() = copy(
         open = null, body = null, bodyError = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet(), event = null, message = null,
-        opening = emptySet(), downloading = emptySet(), saved = null, viewing = null, launch = null, doubt = null, export = null, exporting = false, older = null,
+        opening = emptySet(), downloading = emptySet(), saved = null, viewing = null, launch = null, doubt = null, export = null, exporting = false, older = null, checking = emptySet(),
     )
 
     /** Applies [edit] to all lists, also those that aren't shown. */
@@ -166,7 +168,8 @@ data class MailState(
     /** Judged and fine. Mail that isn't judged yet gets nothing from the internet. */
     private fun isClear(mail: Mail) = mail.id in verdicts && !isSuspect(mail)
 
-    fun showsPictures(mail: Mail) = isClear(mail) && (allPictures || mail.from.email in pictureSenders && mail.key !in unconfirmed)
+    /** They wait for the check of the sender, however long it takes. */
+    fun showsPictures(mail: Mail) = isClear(mail) && mail.id !in checking && (allPictures || mail.from.email in pictureSenders && mail.key !in unconfirmed)
 
     /** They come from Centrum, but no file of a mail that may be spam is touched. */
     fun showsPreviews(mail: Mail) = isClear(mail)
@@ -510,10 +513,17 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun checkSender(mail: Mail) = soon {
-        checker.checkSenders(listOf(mail))
-        val verdict = withContext(Dispatchers.Default) { judge(listOf(mail)) }
-        _state.update { it.copy(verdicts = it.verdicts + verdict, doubted = settings.doubted, unconfirmed = settings.unconfirmed) }
+    private suspend fun checkSender(mail: Mail) {
+        _state.update { it.copy(checking = it.checking + mail.id) }
+        soon {
+            try {
+                checker.checkSenders(listOf(mail))
+                val verdict = withContext(Dispatchers.Default) { judge(listOf(mail)) }
+                _state.update { it.copy(verdicts = it.verdicts + verdict, doubted = settings.doubted, unconfirmed = settings.unconfirmed) }
+            } finally {
+                _state.update { it.copy(checking = it.checking - mail.id) }
+            }
+        }
     }
 
     private suspend fun withQuote(mail: Mail, body: MailBody, thread: List<Mail>) = withContext(Dispatchers.Default) {

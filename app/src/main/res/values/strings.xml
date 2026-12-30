@@ -241,7 +241,11 @@
     <string name="about">About the app</string>
     <string name="source_code">Source code on GitHub</string>
     <string name="update">New version</string>
-    <string name="update_about">Ohnisko %s is on GitHub</string>
+    <string name="update_ready">Version %s is ready</string>
+    <string name="update_loading">Downloading version %s</string>
+    <string name="update_install">Update</string>
+    <string name="update_page">Open on GitHub</string>
+    <string name="update_failed">The update couldn\'t be installed. The settings have a link to it on GitHub.</string>
     <string name="version_about">Once a day, the app asks GitHub for a new version.</string>
 
     <!-- Suspects -->

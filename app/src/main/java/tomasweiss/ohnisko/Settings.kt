@@ -134,6 +134,11 @@ class Settings(context: Context) {
         get() = prefs.getString("newest_version", "").orEmpty()
         set(value) = prefs.edit { putString("newest_version", value) }
 
+    /** The new version that the user doesn't want to hear about any more. */
+    var declinedVersion: String
+        get() = prefs.getString("declined_version", "").orEmpty()
+        set(value) = prefs.edit { putString("declined_version", value) }
+
     var lastVersionCheck: Long
         get() = prefs.getLong("last_version_check", 0)
         set(value) = prefs.edit { putLong("last_version_check", value) }

@@ -99,6 +99,12 @@ fun MailUi(vm: MailViewModel) {
             vm.launched()
         }
     }
+    LaunchedEffect(state.installer) {
+        state.installer?.let {
+            context.startActivity(it)
+            vm.installerShown()
+        }
+    }
     LaunchedEffect(state.export) {
         state.export?.let {
             context.startActivity(shareFile(it))

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -295,6 +296,9 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onLabe
                             }
                         }
                     }
+                    state.offered?.let { version ->
+                        item(key = "update") { UpdatePill(version, state.fetchingUpdate, enabled = chosen.isEmpty(), Modifier.animateItem(), vm::installUpdate, vm::declineUpdate) }
+                    }
                     if (state.toReview > 0) item(key = "suspects") {
                         SuspectsPill(state.toReview, enabled = chosen.isEmpty(), Modifier.animateItem()) {
                             focus.clearFocus()
@@ -512,6 +516,25 @@ private fun SuspectsPill(count: Int, enabled: Boolean, modifier: Modifier, onCli
             Icon(painterResource(R.drawable.ic_warning), contentDescription = null, modifier = Modifier.size(18.dp))
             Text(stringResource(R.string.suspects_count, count), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.review), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Offers the new [version] of the app. */
+@Composable
+private fun UpdatePill(version: String, fetching: Boolean, enabled: Boolean, modifier: Modifier, onInstall: () -> Unit, onDecline: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onInstall, modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), enabled && !fetching,
+        shape = CircleShape, color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer,
+    ) {
+        Row(Modifier.heightIn(min = 40.dp).padding(start = 16.dp, end = if (fetching) 16.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_download), contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(stringResource(if (fetching) R.string.update_loading else R.string.update_ready, version), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            if (fetching) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else {
+                Text(stringResource(R.string.update_install), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                SmallIcon(R.drawable.ic_close, stringResource(R.string.not_now), onDecline)
+            }
         }
     }
 }

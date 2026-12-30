@@ -24,7 +24,7 @@ Not made by, connected to or approved by Centrum or Economia.
 - Deleting means moving to the trash. Only *Empty trash* deletes for good, and it asks first.
 - The pencil next to the labels in the menu adds, renames, recolours, sorts and deletes them, for Centrum's website and app too. The label button of a mail can also make a new one. Deleting a label keeps its mail.
 - Drafts are saved on this phone first, and go to Centrum when you close them or leave the app. Until then they are marked at the top of the drafts folder, and signing out deletes them. Centrum can't change a draft, so each time a new copy replaces the old one, which goes to the trash. A draft with more than 5 MB of files stays on this phone. If you change a draft in two places at once, both versions stay.
-- When you open the app, it asks GitHub for a new version, at most once a day. GitHub sees nothing but the IP address of the phone. A new version shows in the settings.
+- When you open the app, it asks GitHub for a new version, at most once a day. GitHub sees nothing but the IP address of the phone. A new version shows above the inbox and in the settings, and a tap downloads it from GitHub and installs it. Android asks first, and only accepts it if it has the same signature.
 
 It uses an undocumented API of Centrum, see `Api.kt`, so it can break at any time.
 

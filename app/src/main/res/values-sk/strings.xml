@@ -261,7 +261,11 @@
     <string name="about">O aplikácii</string>
     <string name="source_code">Zdrojový kód na GitHube</string>
     <string name="update">Nová verzia</string>
-    <string name="update_about">Ohnisko %s je na GitHube</string>
+    <string name="update_ready">Verzia %s je pripravená</string>
+    <string name="update_loading">Sťahuje sa verzia %s</string>
+    <string name="update_install">Aktualizovať</string>
+    <string name="update_page">Otvoriť na GitHube</string>
+    <string name="update_failed">Aktualizáciu sa nepodarilo nainštalovať. V nastaveniach je odkaz na ňu na GitHube.</string>
     <string name="version_about">Raz denne sa aplikácia opýta GitHubu na novú verziu.</string>
 
     <!-- Suspects -->

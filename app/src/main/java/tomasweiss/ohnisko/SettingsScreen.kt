@@ -119,9 +119,9 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
                 val browser = LocalUriHandler.current
                 val shapes = ListItemDefaults.segmentedShapes(0, 1)
                 SettingRow(
-                    shapes, R.drawable.ic_download, stringResource(R.string.update), stringResource(R.string.update_about, version),
-                    Modifier.padding(bottom = 16.dp).clip(shapes.shape).clickable { browser.openUri(NEWEST_RELEASE) },
-                ) { Icon(painterResource(R.drawable.ic_open_in), contentDescription = null) }
+                    shapes, R.drawable.ic_download, stringResource(R.string.update), stringResource(if (state.fetchingUpdate) R.string.update_loading else R.string.update_ready, version),
+                    Modifier.padding(bottom = 16.dp).clip(shapes.shape).clickable(enabled = !state.fetchingUpdate, onClick = vm::installUpdate),
+                ) { SmallIcon(R.drawable.ic_open_in, stringResource(R.string.update_page)) { browser.openUri(NEWEST_RELEASE) } }
             }
             Text(
                 stringResource(R.string.welcome_about), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,

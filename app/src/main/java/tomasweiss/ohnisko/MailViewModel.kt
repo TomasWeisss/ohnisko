@@ -1,6 +1,7 @@
 package tomasweiss.ohnisko
 
 import android.app.Application
+import android.content.Intent
 import android.icu.util.TimeZone
 import android.net.Uri
 import android.text.Html
@@ -119,6 +120,12 @@ data class MailState(
     val older: Int? = null,
     /** A version of the app that is newer than this one. */
     val update: String? = null,
+    /** Whether the user closed the bar for the [update]. The settings still offer it. */
+    val updateDeclined: Boolean = false,
+    /** Whether the [update] is being downloaded. */
+    val fetchingUpdate: Boolean = false,
+    /** The window of Android that asks whether to install it, until it opens. */
+    val installer: Intent? = null,
 ) {
     val view get() = View(folder?.id, label?.id, search)
 
@@ -133,7 +140,7 @@ data class MailState(
     /** Without what only the pages above the list show, so that the list can stay as it is when just that changes. */
     fun forList() = copy(
         open = null, body = null, bodyError = null, thread = emptyList(), newest = null, bodies = emptyMap(), unfolding = emptySet(), event = null, message = null,
-        opening = emptySet(), downloading = emptySet(), saved = null, viewing = null, launch = null, doubt = null, export = null, exporting = false, older = null, checking = emptySet(),
+        opening = emptySet(), downloading = emptySet(), saved = null, viewing = null, launch = null, doubt = null, export = null, exporting = false, older = null, checking = emptySet(), installer = null,
     )
 
     /** Applies [edit] to all lists, also those that aren't shown. */
@@ -166,6 +173,9 @@ data class MailState(
 
     /** How many suspects the user still has to decide about. None are announced when the filter moves spam by itself. */
     val toReview get() = if (!moveSpam && folder?.system == INBOX && label == null && search.isEmpty()) caught.size else 0
+
+    /** The new version to offer above the inbox. */
+    val offered get() = update.takeIf { !updateDeclined && folder?.system == INBOX && label == null && search.isEmpty() }
 
     /** Judged and fine. Mail that isn't judged yet gets nothing from the internet. */
     private fun isClear(mail: Mail) = mail.id in verdicts && !isSuspect(mail)
@@ -229,6 +239,7 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
     }
     private var older: Job? = null
     private var extras: Job? = null
+    private var installing: Job? = null
     /** Changes of labels wait for each other, because moving one takes several steps. */
     private val labelling = Mutex()
     /** When [start] loaded everything. */
@@ -289,7 +300,10 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** Asks GitHub for a new version, at most once a day. Without an answer, the next start of the app tries again. */
     fun checkVersion() {
-        fun show() = _state.update { it.copy(update = settings.newestVersion.takeIf { version -> isNewer(version, BuildConfig.VERSION_CODE) }) }
+        fun show() {
+            val version = settings.newestVersion.takeIf { isNewer(it, BuildConfig.VERSION_CODE) }
+            _state.update { it.copy(update = version, updateDeclined = version == settings.declinedVersion) }
+        }
         show()
         // The clock may have been wrong.
         if (System.currentTimeMillis() - settings.lastVersionCheck in 0..<24 * 3_600_000L) return
@@ -305,6 +319,32 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    fun declineUpdate() {
+        settings.declinedVersion = _state.value.update ?: return
+        _state.update { it.copy(updateDeclined = true) }
+    }
+
+    /** Downloads the new version, and then Android asks the user whether to install it. */
+    fun installUpdate() {
+        val version = _state.value.update ?: return
+        if (_state.value.fetchingUpdate) return
+        // It may still wait for an answer that never came.
+        installing?.cancel()
+        // Installing ends the app.
+        sendNow()
+        _state.update { it.copy(fetchingUpdate = true) }
+        installing = attempt {
+            try {
+                installUpdate(app, version) { window -> _state.update { it.copy(fetchingUpdate = false, installer = window) } }
+            } finally {
+                // A stopped one was replaced by one that still loads.
+                if (currentCoroutineContext().isActive) _state.update { it.copy(fetchingUpdate = false) }
+            }
+        }
+    }
+
+    fun installerShown() = _state.update { it.copy(installer = null) }
 
     /** Shows the inbox as it was the last time, until Centrum answers. */
     private fun restore() = viewModelScope.launch(Dispatchers.Default) {

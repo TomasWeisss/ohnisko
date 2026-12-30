@@ -1,12 +1,11 @@
 # Branches and releases
 
 - Commit all work directly to `dev`. No feature branches unless asked for.
-- Never commit to `main`. It only gets merges from `dev`, and every push to it builds and publishes a release (`.github/workflows/release.yml`).
-- Release only when the user asks for it. Always with a merge commit, so that releases show in the history:
+- Never commit to `main`. It is only fast-forwarded to `dev`, and every push to it builds and publishes a release (`.github/workflows/release.yml`).
+- Release only when the user asks for it, by fast-forwarding `main` to `dev`, without a merge commit:
 
   ```
-  git switch main && git pull && git merge --no-ff dev && git push
-  git switch dev && git merge --ff-only main
+  git push origin dev dev:main
   ```
 
-  The last line keeps `dev` on top of the release, so that its builds get the right version name.
+  The workflow creates the release's tag. When it has finished, run `git fetch --tags`, so that builds made here get the right version name.

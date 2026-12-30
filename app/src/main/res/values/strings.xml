@@ -240,6 +240,9 @@
     <string name="sign_out_about">This also deletes what the filter learned on this phone, and drafts marked as only on this phone. Your other mail stays on Centrum.</string>
     <string name="about">About the app</string>
     <string name="source_code">Source code on GitHub</string>
+    <string name="update">New version</string>
+    <string name="update_about">Ohnisko %s is on GitHub</string>
+    <string name="version_about">Once a day, the app asks GitHub for a new version.</string>
 
     <!-- Suspects -->
     <string name="suspects_none">Nothing in your inbox looks like spam.</string>

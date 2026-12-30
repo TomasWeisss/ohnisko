@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -64,8 +65,6 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.roundToInt
-
-private const val REPOSITORY = "https://github.com/TomasWeisss/ohnisko"
 
 /** All settings. The [Suspects] have a page of their own, because there can be many. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -116,6 +115,14 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
         }
         item {
             Heading(stringResource(R.string.about))
+            state.update?.let { version ->
+                val browser = LocalUriHandler.current
+                val shapes = ListItemDefaults.segmentedShapes(0, 1)
+                SettingRow(
+                    shapes, R.drawable.ic_download, stringResource(R.string.update), stringResource(R.string.update_about, version),
+                    Modifier.padding(bottom = 16.dp).clip(shapes.shape).clickable { browser.openUri(NEWEST_RELEASE) },
+                ) { Icon(painterResource(R.drawable.ic_open_in), contentDescription = null) }
+            }
             Text(
                 stringResource(R.string.welcome_about), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -125,7 +132,7 @@ fun SettingsScreen(state: MailState, vm: MailViewModel, onSuspects: () -> Unit, 
                 buildAnnotatedString { withLink(LinkAnnotation.Url(REPOSITORY, link)) { append(stringResource(R.string.source_code)) } },
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             )
-            Note("Ohnisko ${BuildConfig.VERSION_NAME}")
+            Note("Ohnisko ${BuildConfig.VERSION_NAME}. " + stringResource(R.string.version_about))
         }
     }
     if (signingOut) Confirm(stringResource(R.string.sign_out_title), stringResource(R.string.sign_out_about), stringResource(R.string.sign_out), { signingOut = false }) {

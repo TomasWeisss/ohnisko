@@ -128,6 +128,7 @@ fun MailList(vm: MailViewModel, state: MailState, onSettings: () -> Unit, onLabe
     LaunchedEffect(Unit) { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
     LifecycleStartEffect(Unit) {
         vm.catchUp()
+        vm.checkVersion()
         onStopOrDispose {}
     }
     // First, so that everything else that can be closed goes before it.

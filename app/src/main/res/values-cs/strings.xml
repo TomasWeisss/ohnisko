@@ -260,6 +260,9 @@
     <string name="sign_out_about">Smaže se tím i to, co se filtr v tomto telefonu naučil, a koncepty označené jako jen v tomto telefonu. Ostatní pošta zůstane na Centru.</string>
     <string name="about">O aplikaci</string>
     <string name="source_code">Zdrojový kód na GitHubu</string>
+    <string name="update">Nová verze</string>
+    <string name="update_about">Ohnisko %s je na GitHubu</string>
+    <string name="version_about">Jednou denně se aplikace zeptá GitHubu na novou verzi.</string>
 
     <!-- Suspects -->
     <string name="suspects_none">Nic v doručené poště nevypadá jako spam.</string>

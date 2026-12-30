@@ -129,6 +129,15 @@ class Settings(context: Context) {
         get() = prefs.getLong("last_check", 0)
         set(value) = prefs.edit { putLong("last_check", value) }
 
+    /** The newest release at the time of [lastVersionCheck]. */
+    var newestVersion: String
+        get() = prefs.getString("newest_version", "").orEmpty()
+        set(value) = prefs.edit { putString("newest_version", value) }
+
+    var lastVersionCheck: Long
+        get() = prefs.getLong("last_version_check", 0)
+        set(value) = prefs.edit { putLong("last_version_check", value) }
+
     /** Newest first. */
     @get:Synchronized
     val caught: List<Caught>

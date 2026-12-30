@@ -9,7 +9,7 @@ Not made by, connected to or approved by Centrum or Economia.
 - In Czech, Slovak and English. It follows the languages of the phone, and it can have its own in *Settings > Apps > Ohnisko > Language*. The names of folders come from Centrum.
 - Signing in to a new account starts a short setup. It offers to check the whole inbox for spam in the background, asks about logos, pictures and conversations, and ends at the suspected spam.
 - New mail is checked about every 15 minutes, which is the most Android allows. It is filtered first, so neither spam nor suspected spam notifies. Bulk mail that Centrum sorts out has its own silent notifications.
-- The filter knows common tricks such as disguised letters or posing as a well-known company, and learns from what you mark, the inbox and the people you wrote to. Nothing leaves the phone except requests to Centrum, unless you turn on pictures or logos.
+- The filter knows common tricks such as disguised letters or posing as a well-known company, and learns from what you mark, the inbox and the people you wrote to. Nothing leaves the phone except requests to Centrum and the question for a new version, unless you turn on pictures or logos.
 - Anyone can write any sender into a mail, so for people you wrote to and senders you trust or allow pictures, the app reads what Centrum's server found out about it. If the sender looks forged, the mail shows a warning, loads no pictures and is filtered like any other. If nothing confirms the sender, which also happens to small companies with a poor setup, there is no warning, but the mail is filtered like any other and allowed pictures wait for a tap. If Centrum says nothing at all, the sender stays trusted unless the mail uses a spam trick.
 - It comes with a list of common spam domains and subjects, `app/src/main/resources/spam.txt`, so it works before learning anything.
 - *Share what it learned* saves the spam domains and subjects it learned from your marked spam as a text file, in the format of `spam.txt`, and opens the share menu. It leaves out whole mails and subjects with your name. The app can't import such a file yet.
@@ -24,6 +24,7 @@ Not made by, connected to or approved by Centrum or Economia.
 - Deleting means moving to the trash. Only *Empty trash* deletes for good, and it asks first.
 - The pencil next to the labels in the menu adds, renames, recolours, sorts and deletes them, for Centrum's website and app too. The label button of a mail can also make a new one. Deleting a label keeps its mail.
 - Drafts are saved on this phone first, and go to Centrum when you close them or leave the app. Until then they are marked at the top of the drafts folder, and signing out deletes them. Centrum can't change a draft, so each time a new copy replaces the old one, which goes to the trash. A draft with more than 5 MB of files stays on this phone. If you change a draft in two places at once, both versions stay.
+- When you open the app, it asks GitHub for a new version, at most once a day. GitHub sees nothing but the IP address of the phone. A new version shows in the settings.
 
 It uses an undocumented API of Centrum, see `Api.kt`, so it can break at any time.
 

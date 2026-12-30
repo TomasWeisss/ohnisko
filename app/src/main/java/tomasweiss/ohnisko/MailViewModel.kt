@@ -117,6 +117,8 @@ data class MailState(
     val lastCheck: Long = 0,
     /** How many mails the check of older mail has loaded, or null when it isn't running. */
     val older: Int? = null,
+    /** A version of the app that is newer than this one. */
+    val update: String? = null,
 ) {
     val view get() = View(folder?.id, label?.id, search)
 
@@ -283,6 +285,25 @@ class MailViewModel(private val app: Application) : AndroidViewModel(app) {
         refresh()
         syncDrafts()
         check()
+    }
+
+    /** Asks GitHub for a new version, at most once a day. Without an answer, the next start of the app tries again. */
+    fun checkVersion() {
+        fun show() = _state.update { it.copy(update = settings.newestVersion.takeIf { version -> isNewer(version, BuildConfig.VERSION_CODE) }) }
+        show()
+        // The clock may have been wrong.
+        if (System.currentTimeMillis() - settings.lastVersionCheck in 0..<24 * 3_600_000L) return
+        val session = settings.session
+        viewModelScope.launch {
+            quietly {
+                val newest = newestVersion()
+                settings.during(session) {
+                    settings.newestVersion = newest
+                    settings.lastVersionCheck = System.currentTimeMillis()
+                }
+                show()
+            }
+        }
     }
 
     /** Shows the inbox as it was the last time, until Centrum answers. */
